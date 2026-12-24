@@ -1,0 +1,227 @@
+use std::sync::Arc;
+
+use axum::{
+    extract::{Path, Request, State},
+    http::{header, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, put},
+    Json, Router,
+};
+use serde_json::json;
+use subtle::ConstantTimeEq;
+use uuid::Uuid;
+
+use crate::db::{Db, Note, NoteInput, Table, Task, TaskInput};
+
+pub fn router(db: Db, token: String) -> Router {
+    let expected: Arc<str> = format!("Bearer {token}").into();
+    Router::new()
+        .route("/v1/notes", get(list_notes))
+        .route("/v1/notes/{id}", put(put_note).delete(delete_note))
+        .route("/v1/tasks", get(list_tasks))
+        .route("/v1/tasks/{id}", put(put_task).delete(delete_task))
+        .route_layer(middleware::from_fn_with_state(expected, require_token))
+        .route("/health", get(|| async { "ok" }))
+        .with_state(db)
+}
+
+async fn require_token(State(expected): State<Arc<str>>, req: Request, next: Next) -> Response {
+    let given = req
+        .headers()
+        .get(header::AUTHORIZATION)
+        .map_or(&b""[..], |v| v.as_bytes());
+    if bool::from(given.ct_eq(expected.as_bytes())) {
+        next.run(req).await
+    } else {
+        Error::Unauthorized.into_response()
+    }
+}
+
+async fn list_notes(State(db): State<Db>) -> Result<Json<Vec<Note>>, Error> {
+    Ok(Json(db.notes()?))
+}
+
+async fn put_note(
+    State(db): State<Db>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<NoteInput>,
+) -> Result<Json<Note>, Error> {
+    if input.body.trim().is_empty() {
+        return Err(Error::Invalid("A note can't be empty"));
+    }
+    Ok(Json(db.put_note(id, &input)?))
+}
+
+async fn delete_note(State(db): State<Db>, Path(id): Path<Uuid>) -> Result<StatusCode, Error> {
+    db.delete(Table::Notes, id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn list_tasks(State(db): State<Db>) -> Result<Json<Vec<Task>>, Error> {
+    Ok(Json(db.tasks()?))
+}
+
+async fn put_task(
+    State(db): State<Db>,
+    Path(id): Path<Uuid>,
+    Json(input): Json<TaskInput>,
+) -> Result<Json<Task>, Error> {
+    if input.title.trim().is_empty() {
+        return Err(Error::Invalid("A task needs a title"));
+    }
+    if let Some(date) = &input.due_date {
+        if !db.is_real_date(date)? {
+            return Err(Error::Invalid(
+                "The due date must be a real YYYY-MM-DD date",
+            ));
+        }
+    }
+    Ok(Json(db.put_task(id, &input)?))
+}
+
+async fn delete_task(State(db): State<Db>, Path(id): Path<Uuid>) -> Result<StatusCode, Error> {
+    db.delete(Table::Tasks, id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+enum Error {
+    Unauthorized,
+    Invalid(&'static str),
+    Deleted,
+    Database(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        match e {
+            rusqlite::Error::QueryReturnedNoRows => Self::Deleted,
+            e => Self::Database(e),
+        }
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let (status, message) = match self {
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Wrong or missing token"),
+            Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
+            Self::Deleted => (StatusCode::GONE, "This was deleted"),
+            Self::Database(e) => {
+                eprintln!("database error: {e}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "Database error")
+            }
+        };
+        (status, Json(json!({ "error": message }))).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use http_body_util::BodyExt;
+    use serde_json::Value;
+    use tower::ServiceExt;
+
+    const ID: &str = "8c5b3f0e-6f0e-4b38-9d0e-2f6f3c1f7a11";
+
+    fn app() -> Router {
+        router(Db::in_memory(), "secret".into())
+    }
+
+    async fn call(app: &Router, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("authorization", "Bearer secret")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    #[tokio::test]
+    async fn rejects_missing_and_wrong_tokens() {
+        for token in [None, Some("Bearer nope"), Some("secret")] {
+            let mut req = Request::builder().uri("/v1/notes");
+            if let Some(t) = token {
+                req = req.header("authorization", t);
+            }
+            let res = app()
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+    }
+
+    #[tokio::test]
+    async fn retrying_a_note_does_not_duplicate_or_restore_it() {
+        let app = app();
+        let path = format!("/v1/notes/{ID}");
+        let note = json!({ "body": "milk", "created_at": 5 });
+
+        call(&app, "PUT", &path, note.clone()).await;
+        let (status, saved) = call(&app, "PUT", &path, note.clone()).await;
+        assert_eq!((status, &saved["created_at"]), (StatusCode::OK, &json!(5)));
+        let (_, list) = call(&app, "GET", "/v1/notes", Value::Null).await;
+        assert_eq!(list.as_array().unwrap().len(), 1);
+
+        let (status, _) = call(&app, "DELETE", &path, Value::Null).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = call(&app, "PUT", &path, note).await;
+        assert_eq!(status, StatusCode::GONE);
+        let (_, list) = call(&app, "GET", "/v1/notes", Value::Null).await;
+        assert_eq!(list, json!([]));
+    }
+
+    #[tokio::test]
+    async fn tasks_can_be_completed_and_dates_are_checked() {
+        let app = app();
+        let path = format!("/v1/tasks/{ID}");
+        for bad in ["2026-02-30", "tomorrow", "now", ""] {
+            let body = json!({ "title": "x", "due_date": bad });
+            let (status, _) = call(&app, "PUT", &path, body).await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+        }
+        let body = json!({ "title": "x", "due_date": "2028-02-29" });
+        let (status, task) = call(&app, "PUT", &path, body).await;
+        assert_eq!((status, &task["done"]), (StatusCode::OK, &json!(false)));
+
+        let (_, task) = call(&app, "PUT", &path, json!({ "title": "x", "done": true })).await;
+        assert_eq!(
+            (&task["done"], &task["due_date"]),
+            (&json!(true), &Value::Null)
+        );
+    }
+
+    #[test]
+    fn backup_is_a_readable_copy() {
+        let dir = std::env::temp_dir().join(format!("domodesk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::in_memory();
+        let input = NoteInput {
+            body: "keep me".into(),
+            created_at: None,
+        };
+        db.put_note(ID.parse().unwrap(), &input).unwrap();
+        db.backup_daily(&dir).unwrap();
+        db.backup_daily(&dir).unwrap();
+
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(files.len(), 1);
+        let copy = Db::open(&files[0]).unwrap();
+        assert_eq!(copy.notes().unwrap().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
