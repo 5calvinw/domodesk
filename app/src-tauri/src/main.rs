@@ -1,0 +1,106 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod client;
+mod commands;
+mod store;
+mod windows;
+
+use std::{sync::Mutex, time::Duration};
+
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Manager, RunEvent,
+};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Why the hotkey couldn't be registered, shown in Settings.
+pub struct HotkeyError(pub Option<String>);
+
+fn main() {
+    tauri::Builder::default()
+        // Must be first, so a second launch stops before doing anything else.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            windows::open_main(app)
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        windows::open_capture(app);
+                    }
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            commands::api,
+            commands::capture,
+            commands::close_capture,
+            commands::get_settings,
+            commands::save_settings,
+        ])
+        .setup(|app| {
+            let store = store::Store::load(app.path().app_data_dir()?)?;
+            app.manage(Mutex::new(store));
+            app.manage(client::Client::new()?);
+
+            let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
+            let error = app.global_shortcut().register(hotkey).err();
+            app.manage(HotkeyError(error.map(|e| e.to_string())));
+
+            build_tray(app.handle())?;
+            windows::open_main(app.handle());
+            tauri::async_runtime::spawn(retry_unsent(app.handle().clone()));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start Domodesk")
+        .run(|app, event| match event {
+            // Closing a window frees its web engine. Stay in the tray until Quit,
+            // which is the only exit that carries a code.
+            RunEvent::ExitRequested {
+                code: None, api, ..
+            } => api.prevent_exit(),
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => windows::open_main(app),
+            _ => {
+                let _ = app;
+            }
+        });
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let menu = Menu::with_items(
+        app,
+        &[
+            &MenuItem::with_id(app, "open", "Open Domodesk", true, None::<&str>)?,
+            &MenuItem::with_id(app, "capture", "Quick note", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?,
+        ],
+    )?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("Domodesk")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => windows::open_main(app),
+            "capture" => windows::open_capture(app),
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
+async fn retry_unsent(app: AppHandle) {
+    loop {
+        client::send_unsent(&app).await;
+        // A plain sleep on a worker thread; costs nothing while the outbox is empty.
+        let _ = tauri::async_runtime::spawn_blocking(|| {
+            std::thread::sleep(Duration::from_secs(60));
+        })
+        .await;
+    }
+}
