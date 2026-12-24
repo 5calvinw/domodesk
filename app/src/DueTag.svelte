@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { Task } from "./api";
-  import { dueState } from "./data.svelte";
+  import { dueState, dueTones } from "./data.svelte";
 
   let { task }: { task: Task } = $props();
 
-  const tones = { overdue: "--red", today: "--orange", upcoming: "--blue" };
   const state = $derived(dueState(task));
   const label = $derived(
     state === "today"
@@ -18,7 +17,7 @@
 </script>
 
 {#if task.due_date}
-  <time class="tag" datetime={task.due_date} style:--tone={state && `var(${tones[state]})`}>
+  <time class="tag" datetime={task.due_date} style:--tone={state && `var(${dueTones[state]})`}>
     {label}
   </time>
 {/if}

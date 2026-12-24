@@ -2,6 +2,9 @@
   const paths = {
     note: "M3.5 2.5h9v7l-3 4h-6zM9.5 13.5v-4h3M6 5.5h4M6 8h2",
     task: "M2.5 2.5h11v11h-11zM5.5 8l2 2 3.5-4",
+    calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3",
+    flag: "M4 14V2.5h8.5L10.5 6l2 3.5H4",
+    close: "M4 4l8 8M12 4l-8 8",
     settings: "M2 5h6M12 5h2M2 11h2M8 11h6M8 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
     left: "M9.5 4l-4 4 4 4",
     right: "M6.5 4l4 4-4 4",

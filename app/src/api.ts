@@ -44,6 +44,40 @@ export const saveTask = (task: Pick<Task, "id" | "title" | "due_date" | "status"
   request<Task>("PUT", `/v1/tasks/${task.id}`, task);
 export const deleteTask = (id: string) => request<null>("DELETE", `/v1/tasks/${id}`);
 
+export interface CalendarStatus {
+  /** The server has been given a Google client. */
+  configured: boolean;
+  /** Someone has signed in with it. */
+  connected: boolean;
+}
+
+/**
+ * `start` and `end` are YYYY-MM-DD for all-day events, and full times otherwise.
+ * An all-day event ends on the day after its last one.
+ */
+export interface EventInput {
+  title: string;
+  start: string;
+  end: string;
+  all_day: boolean;
+}
+
+export interface CalendarEvent extends EventInput {
+  calendar: string;
+  color: string;
+  link: string;
+}
+
+export const calendarStatus = () => request<CalendarStatus>("GET", "/v1/calendar");
+export const listEvents = (from: string, to: string) =>
+  request<CalendarEvent[]>("GET", `/v1/calendar/events?${new URLSearchParams({ from, to })}`);
+export const saveEvent = (id: string, event: EventInput) =>
+  request<null>("PUT", `/v1/calendar/events/${id}`, event);
+/** Opens the browser, and comes back once signed in. */
+export const connectGoogle = () => invoke<void>("connect_google");
+export const disconnectGoogle = () => request<null>("DELETE", "/v1/calendar");
+export const openEvent = (url: string) => invoke<void>("open_event", { url });
+
 export const getSettings = () => invoke<Settings>("get_settings");
 /** A blank token keeps the saved one. */
 export const saveSettings = (serverUrl: string, token: string) =>

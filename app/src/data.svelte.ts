@@ -4,14 +4,14 @@ import { listNotes, listTasks, saveTask, type Note, type Status, type Task } fro
 export const data = $state({
   notes: [] as Note[],
   tasks: [] as Task[],
-  today: localDate(),
+  today: dateKey(new Date()),
   status: "connecting" as "connecting" | "connected" | "unsynced",
   error: "",
 });
 
 /** Runs a change, then reloads so the lists always match the server. */
 export async function sync(change?: () => Promise<unknown>) {
-  data.today = localDate();
+  data.today = dateKey(new Date());
   try {
     await change?.();
     [data.notes, data.tasks] = await Promise.all([listNotes(), listTasks()]);
@@ -41,14 +41,16 @@ export function endOf(status: Status) {
 
 export type Due = "overdue" | "today" | "upcoming";
 
+export const dueTones = { overdue: "--red", today: "--orange", upcoming: "--blue" };
+
 export function dueState(task: Task): Due | null {
   if (!task.due_date || task.status === "done") return null;
   if (task.due_date === data.today) return "today";
   return task.due_date < data.today ? "overdue" : "upcoming";
 }
 
-function localDate() {
-  const now = new Date();
+/** The local date as YYYY-MM-DD. */
+export function dateKey(date: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

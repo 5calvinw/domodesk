@@ -4,6 +4,7 @@
   import { getSettings } from "./api";
   import { data, dueState, sync } from "./data.svelte";
   import Board from "./Board.svelte";
+  import Calendar from "./Calendar.svelte";
   import DueList from "./DueList.svelte";
   // Not inlined: the CSP blocks data: images.
   import logo from "../icon.svg?no-inline";
@@ -12,7 +13,7 @@
   import Settings from "./Settings.svelte";
   import UpdateButton from "./UpdateButton.svelte";
 
-  type View = "notes" | "tasks" | "overdue" | "today" | "upcoming" | "settings";
+  type View = "notes" | "tasks" | "calendar" | "overdue" | "today" | "upcoming" | "settings";
   type Item = { view: View; label: string; icon?: IconName; dot?: string; count?: number };
 
   let view = $state<View>("notes");
@@ -24,6 +25,7 @@
   const main = $derived<Item[]>([
     { view: "notes", label: "Notes", icon: "note", count: data.notes.length },
     { view: "tasks", label: "Tasks", icon: "task", count: data.tasks.filter((t) => t.status !== "done").length },
+    { view: "calendar", label: "Calendar", icon: "calendar" },
   ]);
   const dates = $derived<Item[]>([
     { view: "overdue", label: "Overdue", dot: "--red", count: due("overdue") },
@@ -93,6 +95,7 @@
   {#if ready}
     {#if view === "notes"}<Notes />
     {:else if view === "tasks"}<Board />
+    {:else if view === "calendar"}<Calendar />
     {:else if view === "settings"}<Settings />
     {:else}<DueList due={view} />{/if}
   {/if}
