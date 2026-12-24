@@ -7,12 +7,16 @@ export interface Note {
   updated_at: number;
 }
 
+export type Status = "todo" | "doing" | "done";
+
 export interface Task {
   id: string;
   title: string;
   /** YYYY-MM-DD */
   due_date: string | null;
-  done: boolean;
+  status: Status;
+  /** Order within the column, lowest first. */
+  position: number;
   created_at: number;
   updated_at: number;
 }
@@ -36,7 +40,7 @@ export const saveNote = (id: string, body: string) =>
 export const deleteNote = (id: string) => request<null>("DELETE", `/v1/notes/${id}`);
 
 export const listTasks = () => request<Task[]>("GET", "/v1/tasks");
-export const saveTask = (task: Pick<Task, "id" | "title" | "due_date" | "done">) =>
+export const saveTask = (task: Pick<Task, "id" | "title" | "due_date" | "status" | "position">) =>
   request<Task>("PUT", `/v1/tasks/${task.id}`, task);
 export const deleteTask = (id: string) => request<null>("DELETE", `/v1/tasks/${id}`);
 

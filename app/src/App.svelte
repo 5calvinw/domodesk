@@ -3,10 +3,11 @@
   import { onMount } from "svelte";
   import { getSettings } from "./api";
   import { data, dueState, sync } from "./data.svelte";
+  import Board from "./Board.svelte";
+  import DueList from "./DueList.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import Settings from "./Settings.svelte";
-  import Tasks from "./Tasks.svelte";
 
   type View = "notes" | "tasks" | "overdue" | "today" | "upcoming" | "settings";
   type Item = { view: View; label: string; icon?: IconName; dot?: string; count?: number };
@@ -19,7 +20,7 @@
   const due = (state: string) => data.tasks.filter((t) => dueState(t) === state).length;
   const main = $derived<Item[]>([
     { view: "notes", label: "Notes", icon: "note", count: data.notes.length },
-    { view: "tasks", label: "Tasks", icon: "task", count: data.tasks.filter((t) => !t.done).length },
+    { view: "tasks", label: "Tasks", icon: "task", count: data.tasks.filter((t) => t.status !== "done").length },
   ]);
   const dates = $derived<Item[]>([
     { view: "overdue", label: "Overdue", dot: "--red", count: due("overdue") },
@@ -88,8 +89,9 @@
   {/if}
   {#if ready}
     {#if view === "notes"}<Notes />
+    {:else if view === "tasks"}<Board />
     {:else if view === "settings"}<Settings />
-    {:else}{#key view}<Tasks due={view === "tasks" ? null : view} />{/key}{/if}
+    {:else}<DueList due={view} />{/if}
   {/if}
 </main>
 
@@ -213,6 +215,8 @@
   }
 
   main {
+    display: flex;
+    flex-direction: column;
     overflow-y: auto;
   }
 
@@ -220,6 +224,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    flex: none;
     height: 56px;
     padding: 0 16px;
     border-bottom: 1px solid var(--line);
