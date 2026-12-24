@@ -1,0 +1,8 @@
+node_modules/
+target/
+dist/
+.env
+*.db
+*.db-*
+.DS_Store
+app/src-tauri/gen/schemas/
