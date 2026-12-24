@@ -1,0 +1,20 @@
+name: domodesk
+
+services:
+  server:
+    build: .
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      DOMODESK_TOKEN: ${DOMODESK_TOKEN:?run the setup steps in the README}
+      DOMODESK_ADDR: 0.0.0.0:8787 # inside the container only
+      DOMODESK_DATA: /data
+    ports:
+      # Docker skips the host firewall, so always name a private address here.
+      - "${BIND_IP:?set this to your Tailscale IP}:8787:8787"
+    volumes:
+      - type: bind
+        source: ${DATA_DIR:?set this to a folder you own}
+        target: /data
+        bind:
+          create_host_path: false
