@@ -30,8 +30,9 @@ elsewhere too.
 
 ## Install the app
 
-Each push to `main` builds installers. Open the latest run under
-[Actions](../../actions) and download the one for your computer.
+Download the installer for your computer from the
+[latest release](../../releases/latest). The Mac version runs on Apple Silicon and
+Intel.
 
 They aren't signed with a paid certificate, so the first launch needs a click:
 
@@ -39,6 +40,8 @@ They aren't signed with a paid certificate, so the first launch needs a click:
 - **macOS:** System Settings, Privacy & Security, then Open Anyway.
 
 Then enter the server address and token in Settings.
+
+When there's a new release, an **Update and restart** button appears in the sidebar.
 
 ## Develop
 
@@ -52,6 +55,17 @@ pnpm tauri dev
 ```
 
 Colours, spacing and fonts live in `app/src/app.css`.
+
+## Release a new version
+
+1. Change `version` in `app/src-tauri/Cargo.toml`, run `cargo check` there to update
+   the lock file, and commit.
+2. Tag it and push: `git tag v0.2.0 && git push origin main v0.2.0`.
+
+GitHub Actions builds, signs and publishes it. Updates are only accepted if they're
+signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret, so keep a backup of
+that key and its password. If they're lost, every computer has to install the next
+version by hand.
 
 ## Not built yet
 
