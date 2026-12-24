@@ -2,6 +2,7 @@
 
 mod client;
 mod commands;
+mod google;
 mod store;
 mod updates;
 mod windows;
@@ -33,6 +34,7 @@ fn main() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::api,
@@ -40,6 +42,8 @@ fn main() {
             commands::close_capture,
             commands::get_settings,
             commands::save_settings,
+            google::connect_google,
+            google::open_event,
             updates::install_update,
             updates::update_version,
         ])
