@@ -5,6 +5,7 @@
     settings: "M2 5h6M12 5h2M2 11h2M8 11h6M8 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 11a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
     left: "M9.5 4l-4 4 4 4",
     right: "M6.5 4l4 4-4 4",
+    update: "M8 2.5v7.5M4.5 7L8 10.5 11.5 7M3 13.5h10",
     trash: "M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.5 9h7l.5-9",
   };
   export type IconName = keyof typeof paths;

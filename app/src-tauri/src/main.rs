@@ -3,6 +3,7 @@
 mod client;
 mod commands;
 mod store;
+mod updates;
 mod windows;
 
 use std::{sync::Mutex, time::Duration};
@@ -32,17 +33,21 @@ fn main() {
                 })
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::api,
             commands::capture,
             commands::close_capture,
             commands::get_settings,
             commands::save_settings,
+            updates::install_update,
+            updates::update_version,
         ])
         .setup(|app| {
             let store = store::Store::load(app.path().app_data_dir()?)?;
             app.manage(Mutex::new(store));
             app.manage(client::Client::new()?);
+            app.manage(updates::Ready::default());
 
             let hotkey = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyN);
             let error = app.global_shortcut().register(hotkey).err();
@@ -51,13 +56,14 @@ fn main() {
             build_tray(app.handle())?;
             windows::open_main(app.handle());
             tauri::async_runtime::spawn(retry_unsent(app.handle().clone()));
+            tauri::async_runtime::spawn(updates::watch(app.handle().clone()));
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("failed to start Domodesk")
         .run(|app, event| match event {
             // Closing a window frees its web engine. Stay in the tray until Quit,
-            // which is the only exit that carries a code.
+            // which carries a code, as does restarting for an update.
             RunEvent::ExitRequested {
                 code: None, api, ..
             } => api.prevent_exit(),
@@ -97,10 +103,6 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 async fn retry_unsent(app: AppHandle) {
     loop {
         client::send_unsent(&app).await;
-        // A plain sleep on a worker thread; costs nothing while the outbox is empty.
-        let _ = tauri::async_runtime::spawn_blocking(|| {
-            std::thread::sleep(Duration::from_secs(60));
-        })
-        .await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
     }
 }

@@ -49,5 +49,10 @@ export const getSettings = () => invoke<Settings>("get_settings");
 export const saveSettings = (serverUrl: string, token: string) =>
   invoke<void>("save_settings", { serverUrl, token });
 
+/** The version waiting to be installed, if there is one. */
+export const updateVersion = () => invoke<string | null>("update_version");
+/** Restarts the app, so this only comes back if it fails. */
+export const installUpdate = () => invoke<void>("install_update");
+
 export const capture = (body: string) => invoke<void>("capture", { body });
 export const closeCapture = () => invoke<void>("close_capture");

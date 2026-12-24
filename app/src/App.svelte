@@ -8,6 +8,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import Settings from "./Settings.svelte";
+  import UpdateButton from "./UpdateButton.svelte";
 
   type View = "notes" | "tasks" | "overdue" | "today" | "upcoming" | "settings";
   type Item = { view: View; label: string; icon?: IconName; dot?: string; count?: number };
@@ -74,7 +75,7 @@
     <h2>Due</h2>
     {#each dates as item (item.view)}{@render link(item)}{/each}
   </section>
-  <section class="last">{@render link(settings)}</section>
+  <section class="last"><UpdateButton />{@render link(settings)}</section>
 </nav>
 
 <main>
