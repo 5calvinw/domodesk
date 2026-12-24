@@ -183,23 +183,50 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tasks_can_be_completed_and_dates_are_checked() {
+    async fn tasks_are_checked() {
         let app = app();
         let path = format!("/v1/tasks/{ID}");
-        for bad in ["2026-02-30", "tomorrow", "now", ""] {
-            let body = json!({ "title": "x", "due_date": bad });
+        let good =
+            json!({ "title": "x", "due_date": "2028-02-29", "status": "todo", "position": 1 });
+        for (field, value) in [
+            ("due_date", json!("2026-02-30")),
+            ("due_date", json!("now")),
+            ("due_date", json!("")),
+            ("title", json!(" ")),
+            ("status", json!("later")),
+        ] {
+            let mut body = good.clone();
+            body[field] = value;
             let (status, _) = call(&app, "PUT", &path, body).await;
-            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{field}");
         }
-        let body = json!({ "title": "x", "due_date": "2028-02-29" });
-        let (status, task) = call(&app, "PUT", &path, body).await;
-        assert_eq!((status, &task["done"]), (StatusCode::OK, &json!(false)));
+        let (status, _) = call(&app, "PUT", &path, good).await;
+        assert_eq!(status, StatusCode::OK);
+    }
 
-        let (_, task) = call(&app, "PUT", &path, json!({ "title": "x", "done": true })).await;
-        assert_eq!(
-            (&task["done"], &task["due_date"]),
-            (&json!(true), &Value::Null)
-        );
+    #[tokio::test]
+    async fn tasks_move_between_columns_and_keep_their_order() {
+        let app = app();
+        let put = |n: u32, status: &str, position: f64| {
+            let path = format!("/v1/tasks/8c5b3f0e-6f0e-4b38-9d0e-2f6f3c1f7a1{n}");
+            let body = json!({ "title": n.to_string(), "status": status, "position": position });
+            let app = &app;
+            async move { call(app, "PUT", &path, body).await }
+        };
+        put(1, "todo", 1.0).await;
+        put(2, "todo", 2.0).await;
+        put(3, "todo", 3.0).await;
+        put(3, "doing", 1.5).await;
+
+        let (_, list) = call(&app, "GET", "/v1/tasks", Value::Null).await;
+        let order: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| &t["title"])
+            .collect();
+        assert_eq!(order, ["1", "3", "2"]);
+        assert_eq!(list[1]["status"], "doing");
     }
 
     #[test]

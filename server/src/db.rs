@@ -11,7 +11,9 @@ use uuid::Uuid;
 
 const BACKUPS_KEPT: usize = 14;
 
-const SCHEMA: &str = "
+/// Applied in order. `user_version` records how many have run, so only add to the end.
+const MIGRATIONS: &[&str] = &[
+    "
 CREATE TABLE IF NOT EXISTS notes (
     id TEXT PRIMARY KEY,
     body TEXT NOT NULL,
@@ -28,7 +30,15 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER
 );
-";
+",
+    // Kanban: a column and a place within it, instead of a done flag.
+    "
+ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'todo';
+ALTER TABLE tasks ADD COLUMN position REAL NOT NULL DEFAULT 0;
+UPDATE tasks SET status = iif(done, 'done', 'todo'), position = rowid;
+ALTER TABLE tasks DROP COLUMN done;
+",
+];
 
 /// All timestamps are Unix milliseconds. `due_date` is a plain YYYY-MM-DD.
 #[derive(Serialize)]
@@ -44,7 +54,8 @@ pub struct Task {
     id: String,
     title: String,
     due_date: Option<String>,
-    done: bool,
+    status: String,
+    position: f64,
     created_at: i64,
     updated_at: i64,
 }
@@ -60,8 +71,28 @@ pub struct NoteInput {
 pub struct TaskInput {
     pub title: String,
     pub due_date: Option<String>,
-    #[serde(default)]
-    pub done: bool,
+    pub status: Status,
+    /// Order within the column, lowest first. Fractions let a task move
+    /// between two others without renumbering them.
+    pub position: f64,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Todo,
+    Doing,
+    Done,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Todo => "todo",
+            Self::Doing => "doing",
+            Self::Done => "done",
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -83,9 +114,15 @@ impl Db {
         Self::init(Connection::open_in_memory().unwrap()).unwrap()
     }
 
-    fn init(conn: Connection) -> rusqlite::Result<Self> {
+    fn init(mut conn: Connection) -> rusqlite::Result<Self> {
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.execute_batch(SCHEMA)?;
+        let applied: usize = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+        for (i, sql) in MIGRATIONS.iter().enumerate().skip(applied) {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.pragma_update(None, "user_version", i + 1)?;
+            tx.commit()?;
+        }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -106,9 +143,8 @@ impl Db {
     pub fn tasks(&self) -> rusqlite::Result<Vec<Task>> {
         self.conn()
             .prepare(
-                "SELECT id, title, due_date, done, created_at, updated_at FROM tasks
-                 WHERE deleted_at IS NULL
-                 ORDER BY done, due_date IS NULL, due_date, created_at",
+                "SELECT id, title, due_date, status, position, created_at, updated_at FROM tasks
+                 WHERE deleted_at IS NULL ORDER BY position, created_at",
             )?
             .query_map([], task)?
             .collect()
@@ -135,17 +171,19 @@ impl Db {
 
     pub fn put_task(&self, id: Uuid, input: &TaskInput) -> rusqlite::Result<Task> {
         self.conn().query_row(
-            "INSERT INTO tasks (id, title, due_date, done, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+            "INSERT INTO tasks (id, title, due_date, status, position, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
              ON CONFLICT (id) DO UPDATE SET title = excluded.title, due_date = excluded.due_date,
-                 done = excluded.done, updated_at = excluded.updated_at
+                 status = excluded.status, position = excluded.position,
+                 updated_at = excluded.updated_at
              WHERE deleted_at IS NULL
-             RETURNING id, title, due_date, done, created_at, updated_at",
+             RETURNING id, title, due_date, status, position, created_at, updated_at",
             params![
                 id.to_string(),
                 input.title,
                 input.due_date,
-                input.done,
+                input.status.as_str(),
+                input.position,
                 now_ms()
             ],
             task,
@@ -209,9 +247,10 @@ fn task(r: &Row) -> rusqlite::Result<Task> {
         id: r.get(0)?,
         title: r.get(1)?,
         due_date: r.get(2)?,
-        done: r.get(3)?,
-        created_at: r.get(4)?,
-        updated_at: r.get(5)?,
+        status: r.get(3)?,
+        position: r.get(4)?,
+        created_at: r.get(5)?,
+        updated_at: r.get(6)?,
     })
 }
 
@@ -219,4 +258,34 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrading_keeps_existing_tasks() {
+        let conn = Connection::open_in_memory().unwrap();
+        // The first release didn't set user_version.
+        conn.execute_batch(MIGRATIONS[0]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO tasks (id, title, due_date, done, created_at, updated_at)
+             VALUES ('a', 'open', '2026-12-30', 0, 1, 1), ('b', 'finished', NULL, 1, 2, 2)",
+        )
+        .unwrap();
+
+        let tasks = Db::init(conn).unwrap().tasks().unwrap();
+        let seen: Vec<_> = tasks
+            .iter()
+            .map(|t| (t.title.as_str(), t.status.as_str(), t.due_date.as_deref()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("open", "todo", Some("2026-12-30")),
+                ("finished", "done", None)
+            ]
+        );
+    }
 }
