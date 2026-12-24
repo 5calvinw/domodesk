@@ -5,6 +5,8 @@
   import { data, dueState, sync } from "./data.svelte";
   import Board from "./Board.svelte";
   import DueList from "./DueList.svelte";
+  // Not inlined: the CSP blocks data: images.
+  import logo from "../icon.svg?no-inline";
   import Icon, { type IconName } from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import Settings from "./Settings.svelte";
@@ -67,7 +69,7 @@
 
 <nav>
   <header>
-    <div class="logo" aria-hidden="true">D</div>
+    <img class="logo" src={logo} alt="" />
     <div class="brand">Domodesk<small>Notes and tasks</small></div>
   </header>
   <section>{#each main as item (item.view)}{@render link(item)}{/each}</section>
@@ -123,15 +125,10 @@
   }
 
   .logo {
-    display: grid;
-    place-items: center;
     flex: none;
-    width: 32px;
-    height: 32px;
-    border: 1px solid var(--edge);
-    border-radius: 8px;
-    background: var(--raised);
-    font-weight: 600;
+    width: 36px;
+    height: 36px;
+    margin: 0 -2px; /* The icon has a transparent edge. */
   }
 
   .brand {
