@@ -1,0 +1,49 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Note {
+  id: string;
+  body: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface Task {
+  id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  due_date: string | null;
+  done: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface Settings {
+  server_url: string;
+  has_token: boolean;
+  /** Why the quick capture hotkey isn't working, if it isn't. */
+  hotkey_error: string | null;
+  /** Quick notes waiting to reach the server. */
+  unsent: number;
+}
+
+// Requests go through Rust, which keeps the token out of the web page.
+const request = <T>(method: string, path: string, body?: unknown) =>
+  invoke<T>("api", { method, path, body });
+
+export const listNotes = () => request<Note[]>("GET", "/v1/notes");
+export const saveNote = (id: string, body: string) =>
+  request<Note>("PUT", `/v1/notes/${id}`, { body });
+export const deleteNote = (id: string) => request<null>("DELETE", `/v1/notes/${id}`);
+
+export const listTasks = () => request<Task[]>("GET", "/v1/tasks");
+export const saveTask = (task: Pick<Task, "id" | "title" | "due_date" | "done">) =>
+  request<Task>("PUT", `/v1/tasks/${task.id}`, task);
+export const deleteTask = (id: string) => request<null>("DELETE", `/v1/tasks/${id}`);
+
+export const getSettings = () => invoke<Settings>("get_settings");
+/** A blank token keeps the saved one. */
+export const saveSettings = (serverUrl: string, token: string) =>
+  invoke<void>("save_settings", { serverUrl, token });
+
+export const capture = (body: string) => invoke<void>("capture", { body });
+export const closeCapture = () => invoke<void>("close_capture");
