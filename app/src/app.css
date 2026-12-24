@@ -1,14 +1,30 @@
-/* Placeholder look. Change these variables first when the real design lands. */
+@font-face {
+  font-family: Geist;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+}
+
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#ffffff, #1b1b1d);
-  --surface: light-dark(#f3f3f4, #28282b);
-  --text: light-dark(#1b1b1d, #ececee);
-  --muted: light-dark(#66666d, #a0a0a8);
-  --accent: light-dark(#2f5fd0, #8fb0ff);
-  --danger: light-dark(#b3261e, #ff9b93);
-  --radius: 8px;
-  font: 14px/1.5 system-ui, sans-serif;
+  color-scheme: dark;
+  --bg: #171717;
+  --sidebar: #1a1a1a;
+  --raised: #2a2a2a;
+  --hover: #202020;
+  --line: #282828;
+  --edge: #3d3d3d;
+  --text: #f4f4f4;
+  --muted: #949494;
+  --accent: #fcd53f;
+  --on-accent: #1a1a1a;
+
+  /* Tags and dots: text colour, with the fill and border mixed from it. */
+  --red: #ff9a9f;
+  --orange: #f8ae78;
+  --blue: #a9cbfa;
+  --green: #8fe0ae;
+  --purple: #bba6ff;
+
+  font: 14px/1.45 Geist, system-ui, sans-serif;
 }
 
 * {
@@ -19,6 +35,18 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+ul {
+  list-style: none;
 }
 
 button,
@@ -26,10 +54,9 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+  background: none;
   border: 0;
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 8px 12px;
+  padding: 0;
 }
 
 button {
@@ -40,15 +67,13 @@ textarea {
   resize: none;
 }
 
+::placeholder {
+  color: var(--muted);
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-}
-
-ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .muted {
@@ -56,5 +81,88 @@ ul {
 }
 
 .error {
-  color: var(--danger);
+  color: var(--red);
+}
+
+.message {
+  padding: 16px;
+}
+
+.tag {
+  --tone: var(--muted);
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--bg));
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tone) 15%, var(--bg));
+  color: var(--tone);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.button {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  background: var(--raised);
+}
+
+.button:hover {
+  background: #333;
+}
+
+/* The "new note" and "new task" bar above each list. */
+.composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.field {
+  height: 30px;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  background: var(--hover);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--hover);
+}
+
+/* Stays in the tab order; only its look waits for hover or focus. */
+.remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.row:hover .remove,
+.row:focus-within .remove {
+  opacity: 1;
+}
+
+.remove:hover {
+  background: var(--raised);
+  color: var(--red);
 }

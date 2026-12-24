@@ -13,6 +13,7 @@
     "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.1",

@@ -1,98 +1,70 @@
 <script lang="ts">
-  import { listen } from "@tauri-apps/api/event";
-  import { onMount } from "svelte";
-  import { deleteNote, listNotes, saveNote, type Note } from "./api";
+  import { deleteNote, saveNote, type Note } from "./api";
+  import { data, sync } from "./data.svelte";
+  import Icon from "./Icon.svelte";
 
-  let notes = $state<Note[]>([]);
   let draft = $state("");
-  let error = $state("");
-  let loaded = $state(false);
-
-  /** Runs a change, then reloads so the list always matches the server. */
-  async function run(change?: () => Promise<unknown>) {
-    try {
-      await change?.();
-      notes = await listNotes();
-      loaded = true;
-      error = "";
-      return true;
-    } catch (e) {
-      error = String(e);
-      return false;
-    }
-  }
 
   async function add(event: SubmitEvent) {
     event.preventDefault();
     const body = draft.trim();
-    if (body && (await run(() => saveNote(crypto.randomUUID(), body)))) draft = "";
+    if (body && (await sync(() => saveNote(crypto.randomUUID(), body)))) draft = "";
   }
 
   function edit(note: Note, body: string) {
-    if (body.trim() && body !== note.body) run(() => saveNote(note.id, body));
+    if (body.trim() && body !== note.body) sync(() => saveNote(note.id, body));
   }
 
-  onMount(() => {
-    run();
-    // Sent when a quick capture reaches the server.
-    const unlisten = listen("notes-changed", () => run());
-    return () => unlisten.then((stop) => stop());
-  });
+  const when = (ms: number) =>
+    new Date(ms).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
 </script>
 
-<svelte:window onfocus={() => run()} />
-
-<form onsubmit={add}>
-  <input bind:value={draft} placeholder="New note" aria-label="New note" />
-  <button>Add</button>
+<form class="composer" onsubmit={add}>
+  <input class="field" bind:value={draft} placeholder="New note" aria-label="New note" />
+  <button class="button">Add</button>
 </form>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if loaded && notes.length === 0}<p class="muted">No notes yet.</p>{/if}
+{#if data.status === "connected" && data.notes.length === 0}
+  <p class="muted message">No notes yet.</p>
+{/if}
 
 <ul>
-  {#each notes as note (note.id)}
-    <li>
+  {#each data.notes as note (note.id)}
+    <li class="row">
       <textarea
         aria-label="Note"
         rows={Math.min(note.body.split("\n").length, 12)}
         value={note.body}
         onchange={(e) => edit(note, e.currentTarget.value)}
       ></textarea>
-      <footer class="muted">
-        <time>{new Date(note.created_at).toLocaleString()}</time>
-        <button onclick={() => run(() => deleteNote(note.id))}>Delete</button>
-      </footer>
+      <time class="muted">{when(note.created_at)}</time>
+      <button class="remove" aria-label="Delete note" onclick={() => sync(() => deleteNote(note.id))}>
+        <Icon name="trash" />
+      </button>
     </li>
   {/each}
 </ul>
 
 <style>
-  form {
-    display: flex;
-    gap: 8px;
-    margin-bottom: 16px;
+  .field {
+    flex: 1;
   }
 
-  input,
   textarea {
     flex: 1;
-    width: 100%;
+    min-width: 0;
+    margin: 10px 0;
+    field-sizing: content;
+    outline: none;
   }
 
-  li {
-    margin-bottom: 12px;
-  }
-
-  footer {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding-left: 12px;
+  time {
     font-size: 12px;
-  }
-
-  footer button {
-    background: none;
+    white-space: nowrap;
   }
 </style>

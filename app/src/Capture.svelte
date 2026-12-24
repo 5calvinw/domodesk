@@ -26,25 +26,31 @@
   {onkeydown}
   autofocus
   aria-label="Quick note"
-  placeholder="Enter to save, Shift+Enter for a new line, Esc to cancel"
+  placeholder="Write a note"
 ></textarea>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+<footer class={error ? "error" : "muted"} role={error ? "alert" : undefined}>
+  {error || "Enter to save, Shift+Enter for a new line, Esc to cancel"}
+</footer>
 
 <style>
-  textarea {
-    display: block;
-    width: 100%;
+  :global(#app) {
+    display: flex;
+    flex-direction: column;
     height: 100vh;
-    padding: 16px;
-    border-radius: 0;
-    background: var(--bg);
+    border: 1px solid var(--edge);
+  }
+
+  textarea {
+    flex: 1;
+    padding: 14px 16px;
     font-size: 16px;
     outline: none;
   }
 
-  p {
-    position: fixed;
-    inset: auto 16px 8px;
-    margin: 0;
+  footer {
+    padding: 8px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--sidebar);
+    font-size: 12px;
   }
 </style>
