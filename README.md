@@ -1,6 +1,6 @@
 # Domodesk
 
-A small desktop app for quick notes and tasks, shared between Windows and macOS
+A small desktop app for quick notes, tasks and your Google Calendar, shared between Windows and macOS
 through your own server.
 
 - **`app/`** is the desktop app: Tauri 2, Svelte 5 and TypeScript.
@@ -27,6 +27,29 @@ It speaks plain HTTP, so only ever bind it to a private address such as your
 Tailscale IP. The database is copied to `backups/` in your data folder once a day,
 and the last 14 copies are kept. Those are on the same disk, so copy them
 elsewhere too.
+
+## Connect Google Calendar
+
+The Calendar page always shows task deadlines. To see and add Google events too,
+give your server its own Google client. It's free and only needs doing once:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), make a project
+   and enable the **Google Calendar API**.
+2. Open **Google Auth Platform** and set up the app with the audience **External**.
+   Under **Audience**, choose **Publish app**. While it's in testing, Google signs you
+   out every 7 days.
+3. Under **Clients**, create a client of type **Desktop app**. Put its ID and secret
+   in `server/.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+4. Run `docker compose up -d --build` in `server/`.
+5. In the app, open Calendar and press **Connect Google Calendar**. Google warns that
+   it hasn't verified the app, because it's your own: choose Advanced, then continue,
+   and tick both permissions.
+
+One sign-in covers all your computers. It shows the calendars that are ticked in
+Google Calendar, and adds events to your main one. Click an event to change or delete
+it in Google. Deadlines stay in Domodesk and aren't copied to Google.
+
+The sign-in is kept in `google-token` in your data folder and isn't in the backups.
 
 ## Install the app
 
@@ -69,6 +92,5 @@ version by hand.
 
 ## Not built yet
 
-- Google Calendar
 - Task reminders
 - Starting at login
