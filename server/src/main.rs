@@ -1,5 +1,6 @@
 mod api;
 mod db;
+mod google;
 
 use std::{env, path::PathBuf, time::Duration};
 
@@ -17,6 +18,13 @@ async fn main() {
     std::fs::create_dir_all(data.join("backups")).expect("cannot create the data directory");
     let db = db::Db::open(&data.join("domodesk.db")).expect("cannot open the database");
 
+    let setting = |name| env::var(name).ok().filter(|v| !v.is_empty());
+    let credentials = setting("GOOGLE_CLIENT_ID")
+        .zip(setting("GOOGLE_CLIENT_SECRET"))
+        .map(|(id, secret)| google::Credentials { id, secret });
+    let google = google::Google::new(credentials, data.join("google-token"))
+        .expect("cannot read the Google sign-in");
+
     let backup_db = db.clone();
     tokio::spawn(async move {
         let mut hourly = tokio::time::interval(Duration::from_secs(60 * 60));
@@ -32,7 +40,7 @@ async fn main() {
         .await
         .unwrap_or_else(|e| panic!("cannot listen on {addr}: {e}"));
     println!("listening on {addr}");
-    axum::serve(listener, api::router(db, token))
+    axum::serve(listener, api::router(db, google, token))
         .with_graceful_shutdown(shutdown())
         .await
         .expect("server error");

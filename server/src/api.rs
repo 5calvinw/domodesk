@@ -1,29 +1,43 @@
 use std::sync::Arc;
 
 use axum::{
-    extract::{Path, Request, State},
+    extract::{Path, Query, Request, State},
     http::{header, StatusCode},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, put},
+    routing::{get, post, put},
     Json, Router,
 };
+use serde::Deserialize;
 use serde_json::json;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
-use crate::db::{Db, Note, NoteInput, Table, Task, TaskInput};
+use crate::{
+    db::{Db, Note, NoteInput, Table, Task, TaskInput},
+    google::{self, Google},
+};
 
-pub fn router(db: Db, token: String) -> Router {
+pub fn router(db: Db, google: Google, token: String) -> Router {
     let expected: Arc<str> = format!("Bearer {token}").into();
+    let calendar = Router::new()
+        .route("/v1/calendar", get(calendar_status).delete(disconnect))
+        .route(
+            "/v1/calendar/sign-in",
+            post(start_sign_in).put(finish_sign_in),
+        )
+        .route("/v1/calendar/events", get(list_events))
+        .route("/v1/calendar/events/{id}", put(put_event))
+        .with_state(Arc::new(google));
     Router::new()
         .route("/v1/notes", get(list_notes))
         .route("/v1/notes/{id}", put(put_note).delete(delete_note))
         .route("/v1/tasks", get(list_tasks))
         .route("/v1/tasks/{id}", put(put_task).delete(delete_task))
+        .with_state(db)
+        .merge(calendar)
         .route_layer(middleware::from_fn_with_state(expected, require_token))
         .route("/health", get(|| async { "ok" }))
-        .with_state(db)
 }
 
 async fn require_token(State(expected): State<Arc<str>>, req: Request, next: Next) -> Response {
@@ -85,11 +99,74 @@ async fn delete_task(State(db): State<Db>, Path(id): Path<Uuid>) -> Result<Statu
     Ok(StatusCode::NO_CONTENT)
 }
 
+type Calendar = State<Arc<Google>>;
+
+async fn calendar_status(State(google): Calendar) -> Json<google::Status> {
+    Json(google.status().await)
+}
+
+async fn disconnect(State(google): Calendar) -> Result<StatusCode, Error> {
+    google.disconnect().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct StartSignIn {
+    redirect_uri: String,
+}
+
+async fn start_sign_in(
+    State(google): Calendar,
+    Json(input): Json<StartSignIn>,
+) -> Result<Json<google::SignIn>, Error> {
+    Ok(Json(google.start_sign_in(input.redirect_uri)?))
+}
+
+#[derive(Deserialize)]
+struct FinishSignIn {
+    state: String,
+    code: String,
+}
+
+async fn finish_sign_in(
+    State(google): Calendar,
+    Json(input): Json<FinishSignIn>,
+) -> Result<StatusCode, Error> {
+    google.finish_sign_in(&input.state, &input.code).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct Range {
+    from: String,
+    to: String,
+}
+
+async fn list_events(
+    State(google): Calendar,
+    Query(range): Query<Range>,
+) -> Result<Json<Vec<google::Event>>, Error> {
+    Ok(Json(google.events(&range.from, &range.to).await?))
+}
+
+async fn put_event(
+    State(google): Calendar,
+    Path(id): Path<Uuid>,
+    Json(input): Json<google::EventInput>,
+) -> Result<StatusCode, Error> {
+    if input.title.trim().is_empty() {
+        return Err(Error::Invalid("An event needs a title"));
+    }
+    google.add_event(id, &input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 enum Error {
     Unauthorized,
     Invalid(&'static str),
     Deleted,
     Database(rusqlite::Error),
+    Google(google::Error),
 }
 
 impl From<rusqlite::Error> for Error {
@@ -98,6 +175,12 @@ impl From<rusqlite::Error> for Error {
             rusqlite::Error::QueryReturnedNoRows => Self::Deleted,
             e => Self::Database(e),
         }
+    }
+}
+
+impl From<google::Error> for Error {
+    fn from(e: google::Error) -> Self {
+        Self::Google(e)
     }
 }
 
@@ -111,9 +194,47 @@ impl IntoResponse for Error {
                 eprintln!("database error: {e}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Database error")
             }
+            Self::Google(e) => return google_error(e),
         };
         (status, Json(json!({ "error": message }))).into_response()
     }
+}
+
+fn google_error(e: google::Error) -> Response {
+    use google::Error::*;
+    let (status, message) = match e {
+        NotConfigured => (
+            StatusCode::CONFLICT,
+            "Google Calendar isn't set up on the server".into(),
+        ),
+        NotConnected => (
+            StatusCode::CONFLICT,
+            "Google Calendar isn't connected".into(),
+        ),
+        SignIn(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.into()),
+        Unreachable(e) => {
+            eprintln!("cannot reach Google: {e:?}");
+            (
+                StatusCode::BAD_GATEWAY,
+                "The server can't reach Google".into(),
+            )
+        }
+        Refused(status, message) => {
+            eprintln!("Google refused with {status}: {message}");
+            (
+                StatusCode::BAD_GATEWAY,
+                format!("Google refused this: {message}"),
+            )
+        }
+        Storage(e) => {
+            eprintln!("cannot store the Google sign-in: {e}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "The server can't save the Google sign-in".into(),
+            )
+        }
+    };
+    (status, Json(json!({ "error": message as String }))).into_response()
 }
 
 #[cfg(test)]
@@ -127,7 +248,8 @@ mod tests {
     const ID: &str = "8c5b3f0e-6f0e-4b38-9d0e-2f6f3c1f7a11";
 
     fn app() -> Router {
-        router(Db::in_memory(), "secret".into())
+        let google = Google::new(None, "/nonexistent/google-token".into()).unwrap();
+        router(Db::in_memory(), google, "secret".into())
     }
 
     async fn call(app: &Router, method: &str, path: &str, body: Value) -> (StatusCode, Value) {
@@ -149,17 +271,30 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_missing_and_wrong_tokens() {
-        for token in [None, Some("Bearer nope"), Some("secret")] {
-            let mut req = Request::builder().uri("/v1/notes");
-            if let Some(t) = token {
-                req = req.header("authorization", t);
+        for path in ["/v1/notes", "/v1/calendar"] {
+            for token in [None, Some("Bearer nope"), Some("secret")] {
+                let mut req = Request::builder().uri(path);
+                if let Some(t) = token {
+                    req = req.header("authorization", t);
+                }
+                let res = app()
+                    .oneshot(req.body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
             }
-            let res = app()
-                .oneshot(req.body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
         }
+    }
+
+    #[tokio::test]
+    async fn the_calendar_is_optional() {
+        let app = app();
+        let (status, body) = call(&app, "GET", "/v1/calendar", Value::Null).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, json!({ "configured": false, "connected": false }));
+        let path = "/v1/calendar/events?from=a&to=b";
+        let (status, _) = call(&app, "GET", path, Value::Null).await;
+        assert_eq!(status, StatusCode::CONFLICT);
     }
 
     #[tokio::test]
