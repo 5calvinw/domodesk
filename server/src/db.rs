@@ -53,7 +53,7 @@ const TASK_COLUMNS: &str = "id, title, due_date, status, position, created_at, u
 /// All timestamps are Unix milliseconds. `due_date` is a plain YYYY-MM-DD.
 #[derive(Serialize)]
 pub struct Note {
-    id: String,
+    pub id: String,
     body: String,
     created_at: i64,
     updated_at: i64,
@@ -61,11 +61,11 @@ pub struct Note {
 
 #[derive(Serialize)]
 pub struct Task {
-    id: String,
-    title: String,
-    due_date: Option<String>,
-    status: String,
-    position: f64,
+    pub id: String,
+    pub title: String,
+    pub due_date: Option<String>,
+    pub status: String,
+    pub position: f64,
     created_at: i64,
     updated_at: i64,
     description: String,
@@ -104,6 +104,7 @@ pub struct ChecklistItem {
 #[derive(Serialize, Deserialize)]
 pub struct Link {
     /// Shown instead of the address, unless it's empty.
+    #[serde(default)]
     name: String,
     pub url: String,
 }

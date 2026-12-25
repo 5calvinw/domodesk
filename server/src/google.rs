@@ -94,8 +94,10 @@ pub struct SignIn {
 /// As in Google, an all-day event ends on the day after its last one.
 #[derive(Debug, Serialize)]
 pub struct Event {
+    id: String,
+    calendar_id: String,
     title: String,
-    start: String,
+    pub start: String,
     end: String,
     all_day: bool,
     calendar: String,
@@ -106,9 +108,16 @@ pub struct Event {
 #[derive(Deserialize)]
 pub struct EventInput {
     pub title: String,
-    start: String,
-    end: String,
-    all_day: bool,
+    pub start: String,
+    pub end: String,
+    pub all_day: bool,
+}
+
+/// Fields that are `None` stay as they are.
+pub struct EventChange {
+    pub title: Option<String>,
+    pub start: Option<String>,
+    pub end: Option<String>,
 }
 
 impl Google {
@@ -306,14 +315,45 @@ impl Google {
         }
 
         let url = self.api(&["calendars", "primary", "events"]);
-        match self.send(Method::POST, url, &body).await {
+        match self.send(Method::POST, url, Some(&body)).await {
             // An earlier try did arrive. Replace it, in case it was changed since.
             Err(Error::Refused(StatusCode::CONFLICT, _)) => {
                 let url = self.api(&["calendars", "primary", "events", &id]);
-                self.send(Method::PUT, url, &body).await
+                self.send(Method::PUT, url, Some(&body)).await
             }
             result => result,
         }
+    }
+
+    /// For a repeating event, this changes only the one with this id.
+    pub async fn update_event(
+        &self,
+        calendar: &str,
+        id: &str,
+        change: &EventChange,
+    ) -> Result<(), Error> {
+        // Null clears the other kind, for switching to or from all day.
+        let time = |t: &String| match is_day(t) {
+            true => json!({ "date": t, "dateTime": null }),
+            false => json!({ "date": null, "dateTime": t }),
+        };
+        let mut body = json!({});
+        if let Some(title) = &change.title {
+            body["summary"] = json!(title);
+        }
+        if let Some(start) = &change.start {
+            body["start"] = time(start);
+        }
+        if let Some(end) = &change.end {
+            body["end"] = time(end);
+        }
+        let url = self.api(&["calendars", calendar, "events", id]);
+        self.send(Method::PATCH, url, Some(&body)).await
+    }
+
+    pub async fn delete_event(&self, calendar: &str, id: &str) -> Result<(), Error> {
+        let url = self.api(&["calendars", calendar, "events", id]);
+        self.send(Method::DELETE, url, None).await
     }
 
     fn api(&self, path: &[&str]) -> Url {
@@ -323,10 +363,13 @@ impl Google {
         url
     }
 
-    async fn send(&self, method: Method, url: Url, body: &Value) -> Result<(), Error> {
+    async fn send(&self, method: Method, url: Url, body: Option<&Value>) -> Result<(), Error> {
         let token = self.access_token().await?;
-        let request = self.http.request(method, url).bearer_auth(token);
-        read::<Value>(request.json(body).send().await?).await?;
+        let mut request = self.http.request(method, url).bearer_auth(token);
+        if let Some(body) = body {
+            request = request.json(body);
+        }
+        check(request.send().await?).await?;
         Ok(())
     }
 
@@ -431,6 +474,7 @@ struct GoogleCalendar {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct GoogleEvent {
+    id: String,
     summary: Option<String>,
     start: GoogleTime,
     end: GoogleTime,
@@ -468,6 +512,8 @@ impl GoogleEvent {
     fn into_event(self, calendar: &GoogleCalendar) -> Event {
         let time = |t: GoogleTime| t.date.or(t.date_time).unwrap_or_default();
         Event {
+            id: self.id,
+            calendar_id: calendar.id.clone(),
             title: self.summary.unwrap_or_else(|| "(No title)".into()),
             all_day: self.start.date.is_some(),
             start: time(self.start),
@@ -483,10 +529,19 @@ impl GoogleEvent {
     }
 }
 
+/// Whether a time is a whole day, as YYYY-MM-DD.
+pub fn is_day(time: &str) -> bool {
+    !time.contains('T')
+}
+
 async fn read<T: DeserializeOwned>(response: Response) -> Result<T, Error> {
+    Ok(check(response).await?.json().await?)
+}
+
+async fn check(response: Response) -> Result<Response, Error> {
     let status = response.status();
     if status.is_success() {
-        return Ok(response.json().await?);
+        return Ok(response);
     }
     let body: Value = response.json().await.unwrap_or_default();
     // The sign-in address answers with a code, the calendar with an object.
@@ -593,18 +648,18 @@ mod tests {
         let time = |t: &str| json!({ "dateTime": t });
         Ok(Json(match (id.as_str(), query.get("pageToken")) {
             ("me@x.com", None) => json!({ "nextPageToken": "2", "items": [
-                { "summary": "Call", "start": time("2026-12-24T10:00:00+08:00"),
+                { "id": "call", "summary": "Call", "start": time("2026-12-24T10:00:00+08:00"),
                   "end": time("2026-12-24T11:00:00+08:00"), "htmlLink": "https://link" },
-                { "summary": "No thanks", "start": day("2026-12-24"), "end": day("2026-12-25"),
+                { "id": "no", "summary": "No thanks", "start": day("2026-12-24"), "end": day("2026-12-25"),
                   "attendees": [{ "self": true, "responseStatus": "declined" }] },
             ] }),
             ("me@x.com", Some(_)) => json!({ "items": [
-                { "start": day("2026-12-26"), "end": day("2026-12-27") },
-                { "summary": "Home", "eventType": "workingLocation",
+                { "id": "untitled", "start": day("2026-12-26"), "end": day("2026-12-27") },
+                { "id": "home", "summary": "Home", "eventType": "workingLocation",
                   "start": day("2026-12-26"), "end": day("2026-12-27") },
             ] }),
             ("en#holiday@x", _) => json!({ "items": [
-                { "summary": "Christmas", "start": day("2026-12-25"), "end": day("2026-12-26") },
+                { "id": "xmas", "summary": "Christmas", "start": day("2026-12-25"), "end": day("2026-12-26") },
             ] }),
             ("gone", _) => return Err(StatusCode::NOT_FOUND),
             (other, _) => panic!("asked for {other}"),
@@ -629,6 +684,24 @@ mod tests {
         Json(json!({}))
     }
 
+    async fn change(
+        State(seen): State<Shared>,
+        Path((calendar, _)): Path<(String, String)>,
+        Json(body): Json<Value>,
+    ) -> Json<Value> {
+        assert_eq!(calendar, "en#holiday@x");
+        seen.lock().unwrap().saved.push(("changed", body));
+        Json(json!({}))
+    }
+
+    async fn remove(
+        State(seen): State<Shared>,
+        Path((_, event)): Path<(String, String)>,
+    ) -> StatusCode {
+        seen.lock().unwrap().saved.push(("removed", json!(event)));
+        StatusCode::NO_CONTENT
+    }
+
     async fn start() -> (Google, Shared, PathBuf) {
         let seen = Shared::default();
         let app = Router::new()
@@ -636,7 +709,10 @@ mod tests {
             .route("/revoke", post(|| async {}))
             .route("/api/users/me/calendarList", get(calendars))
             .route("/api/calendars/{id}/events", get(events).post(insert))
-            .route("/api/calendars/{id}/events/{event}", put(replace))
+            .route(
+                "/api/calendars/{id}/events/{event}",
+                put(replace).patch(change).delete(remove),
+            )
             .with_state(seen.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -735,6 +811,34 @@ mod tests {
         ));
         assert!(!google.status().await.connected);
         assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn events_can_be_changed_and_deleted() {
+        let (google, seen, _) = start().await;
+        sign_in(&google, &seen, "code").await.unwrap();
+        let change = EventChange {
+            title: None,
+            start: Some("2026-12-25".into()),
+            end: Some("2026-12-25T10:00:00+07:00".into()),
+        };
+        google
+            .update_event("en#holiday@x", "xmas", &change)
+            .await
+            .unwrap();
+        google.delete_event("en#holiday@x", "xmas").await.unwrap();
+        google.disconnect().await.unwrap();
+
+        let time = "2026-12-25T10:00:00+07:00";
+        let changed = json!({
+            "start": { "date": "2026-12-25", "dateTime": null },
+            "end": { "date": null, "dateTime": time },
+        });
+        let saved = &seen.lock().unwrap().saved;
+        assert_eq!(
+            saved[..],
+            [("changed", changed), ("removed", json!("xmas"))]
+        );
     }
 
     #[tokio::test]

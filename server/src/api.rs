@@ -16,10 +16,16 @@ use uuid::Uuid;
 use crate::{
     db::{Db, Note, NoteInput, Table, Task, TaskInput},
     google::{self, Google},
+    mcp,
 };
 
 pub fn router(db: Db, google: Google, token: String) -> Router {
     let expected: Arc<str> = format!("Bearer {token}").into();
+    let google = Arc::new(google);
+    // Agents get 405 for anything but POST, which tells them not to stream.
+    let agents = Router::new()
+        .route("/mcp", post(mcp::handle))
+        .with_state((db.clone(), google.clone()));
     let calendar = Router::new()
         .route("/v1/calendar", get(calendar_status).delete(disconnect))
         .route(
@@ -28,7 +34,7 @@ pub fn router(db: Db, google: Google, token: String) -> Router {
         )
         .route("/v1/calendar/events", get(list_events))
         .route("/v1/calendar/events/{id}", put(put_event))
-        .with_state(Arc::new(google));
+        .with_state(google);
     Router::new()
         .route("/v1/notes", get(list_notes))
         .route("/v1/notes/{id}", put(put_note).delete(delete_note))
@@ -36,6 +42,7 @@ pub fn router(db: Db, google: Google, token: String) -> Router {
         .route("/v1/tasks/{id}", put(put_task).delete(delete_task))
         .with_state(db)
         .merge(calendar)
+        .merge(agents)
         .route_layer(middleware::from_fn_with_state(expected, require_token))
         .route("/health", get(|| async { "ok" }))
 }
@@ -61,10 +68,14 @@ async fn put_note(
     Path(id): Path<Uuid>,
     Json(input): Json<NoteInput>,
 ) -> Result<Json<Note>, Error> {
+    Ok(Json(save_note(&db, id, &input)?))
+}
+
+pub fn save_note(db: &Db, id: Uuid, input: &NoteInput) -> Result<Note, Error> {
     if input.body.trim().is_empty() {
         return Err(Error::Invalid("A note can't be empty"));
     }
-    Ok(Json(db.put_note(id, &input)?))
+    Ok(db.put_note(id, input)?)
 }
 
 async fn delete_note(State(db): State<Db>, Path(id): Path<Uuid>) -> Result<StatusCode, Error> {
@@ -81,6 +92,10 @@ async fn put_task(
     Path(id): Path<Uuid>,
     Json(input): Json<TaskInput>,
 ) -> Result<Json<Task>, Error> {
+    Ok(Json(save_task(&db, id, &input)?))
+}
+
+pub fn save_task(db: &Db, id: Uuid, input: &TaskInput) -> Result<Task, Error> {
     if input.title.trim().is_empty() {
         return Err(Error::Invalid("A task needs a title"));
     }
@@ -95,7 +110,7 @@ async fn put_task(
     if !input.links.iter().flatten().all(|l| is_web(&l.url)) {
         return Err(Error::Invalid("Links must start with http:// or https://"));
     }
-    Ok(Json(db.put_task(id, &input)?))
+    Ok(db.put_task(id, input)?)
 }
 
 async fn delete_task(State(db): State<Db>, Path(id): Path<Uuid>) -> Result<StatusCode, Error> {
@@ -165,7 +180,7 @@ async fn put_event(
     Ok(StatusCode::NO_CONTENT)
 }
 
-enum Error {
+pub enum Error {
     Unauthorized,
     Invalid(&'static str),
     Deleted,
@@ -190,23 +205,33 @@ impl From<google::Error> for Error {
 
 impl IntoResponse for Error {
     fn into_response(self) -> Response {
-        let (status, message) = match self {
-            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Wrong or missing token"),
-            Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
-            Self::Deleted => (StatusCode::GONE, "This was deleted"),
-            Self::Database(e) => {
-                eprintln!("database error: {e}");
-                (StatusCode::INTERNAL_SERVER_ERROR, "Database error")
-            }
-            Self::Google(e) => return google_error(e),
-        };
+        let (status, message) = self.describe();
         (status, Json(json!({ "error": message }))).into_response()
     }
 }
 
-fn google_error(e: google::Error) -> Response {
+impl Error {
+    pub fn message(self) -> String {
+        self.describe().1
+    }
+
+    fn describe(self) -> (StatusCode, String) {
+        match self {
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, "Wrong or missing token".into()),
+            Self::Invalid(message) => (StatusCode::UNPROCESSABLE_ENTITY, message.into()),
+            Self::Deleted => (StatusCode::GONE, "This was deleted".into()),
+            Self::Database(e) => {
+                eprintln!("database error: {e}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "Database error".into())
+            }
+            Self::Google(e) => google_error(e),
+        }
+    }
+}
+
+fn google_error(e: google::Error) -> (StatusCode, String) {
     use google::Error::*;
-    let (status, message) = match e {
+    match e {
         NotConfigured => (
             StatusCode::CONFLICT,
             "Google Calendar isn't set up on the server".into(),
@@ -237,8 +262,7 @@ fn google_error(e: google::Error) -> Response {
                 "The server can't save the Google sign-in".into(),
             )
         }
-    };
-    (status, Json(json!({ "error": message as String }))).into_response()
+    }
 }
 
 #[cfg(test)]
@@ -275,7 +299,7 @@ mod tests {
 
     #[tokio::test]
     async fn rejects_missing_and_wrong_tokens() {
-        for path in ["/v1/notes", "/v1/calendar"] {
+        for path in ["/v1/notes", "/v1/calendar", "/mcp"] {
             for token in [None, Some("Bearer nope"), Some("secret")] {
                 let mut req = Request::builder().uri(path);
                 if let Some(t) = token {

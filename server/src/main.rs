@@ -1,6 +1,7 @@
 mod api;
 mod db;
 mod google;
+mod mcp;
 
 use std::{env, path::PathBuf, time::Duration};
 
