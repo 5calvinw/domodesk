@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { calendarStatus, disconnectGoogle, getSettings, saveSettings, type Settings } from "./api";
-  import { calendar } from "./calendar.svelte";
+  import { calendar } from "./events.svelte";
   import { data, sync } from "./data.svelte";
   import GoogleConnect from "./GoogleConnect.svelte";
 

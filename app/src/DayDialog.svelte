@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { openEvent, saveEvent, type CalendarEvent, type Task } from "./api";
-  import { addDays, calendar, clock } from "./calendar.svelte";
+  import { addDays, calendar, clock } from "./events.svelte";
   import { dateKey, dueState, dueTones } from "./data.svelte";
   import Icon from "./Icon.svelte";
 

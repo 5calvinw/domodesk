@@ -1,6 +1,6 @@
 <script lang="ts">
   import { connectGoogle } from "./api";
-  import { calendar } from "./calendar.svelte";
+  import { calendar } from "./events.svelte";
 
   let { onconnected }: { onconnected: () => void } = $props();
 

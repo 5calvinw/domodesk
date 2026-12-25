@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, byTime, calendar, clock, isOn, loadCalendar, monthDays } from "./calendar.svelte";
+  import { addDays, byTime, calendar, clock, isOn, loadCalendar, monthDays } from "./events.svelte";
   import { data, dateKey, dueState, dueTones } from "./data.svelte";
   import DayDialog from "./DayDialog.svelte";
   import GoogleConnect from "./GoogleConnect.svelte";
