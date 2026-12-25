@@ -54,8 +54,8 @@ The sign-in is kept in `google-token` in your data folder and isn't in the backu
 ## Install the app
 
 Download the installer for your computer from the
-[latest release](../../releases/latest). The Mac version runs on Apple Silicon and
-Intel.
+[latest release](../../releases/latest). The Mac version needs Apple Silicon
+(M1 or newer).
 
 They aren't signed with a paid certificate, so the first launch needs a click:
 

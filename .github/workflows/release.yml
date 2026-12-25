@@ -12,10 +12,8 @@ jobs:
       # One failed build must not leave a release with only half the installers.
       fail-fast: true
       matrix:
-        include:
-          - os: windows-latest
-          - os: macos-latest
-            args: --target universal-apple-darwin
+        # The Mac machine is Apple Silicon, and so is what it builds.
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -30,8 +28,6 @@ jobs:
           node-version: 22
           cache: pnpm
           cache-dependency-path: app/pnpm-lock.yaml
-      - if: runner.os == 'macOS'
-        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
@@ -47,7 +43,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Domodesk ${{ github.ref_name }}
           releaseDraft: true
-          args: --config src-tauri/release.conf.json ${{ matrix.args }}
+          args: --config src-tauri/release.conf.json
 
   # Apps look at the latest published release, so publish only once it's complete.
   publish:
