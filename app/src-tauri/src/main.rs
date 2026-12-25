@@ -41,9 +41,9 @@ fn main() {
             commands::capture,
             commands::close_capture,
             commands::get_settings,
+            commands::open_link,
             commands::save_settings,
             google::connect_google,
-            google::open_event,
             updates::install_update,
             updates::update_version,
         ])

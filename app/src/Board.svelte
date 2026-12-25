@@ -1,6 +1,7 @@
 <script lang="ts">
   import { deleteTask, saveTask, type Status, type Task } from "./api";
   import { data, endOf, moveTask, sync } from "./data.svelte";
+  import DateField from "./DateField.svelte";
   import DueTag from "./DueTag.svelte";
   import Icon from "./Icon.svelte";
 
@@ -12,7 +13,6 @@
 
   let title = $state("");
   let date = $state("");
-  let partialDate = $state(false);
   let board: HTMLElement;
   /** A card being pressed. It only counts as a drag once the pointer has moved. */
   let press: { task: Task; x: number; y: number; box: DOMRect } | null = null;
@@ -34,14 +34,13 @@
     };
     if (task.title && (await sync(() => saveTask(task)))) {
       title = date = "";
-      partialDate = false;
     }
   }
 
   // Pointer events rather than HTML drag and drop, which the web engines on
   // Windows, macOS and Linux each deliver differently.
   function pointerDown(event: PointerEvent & { currentTarget: HTMLElement }, task: Task) {
-    if (event.button !== 0 || (event.target as Element).closest("button")) return;
+    if (event.button !== 0 || (event.target as Element).closest(".actions")) return;
     const box = event.currentTarget.getBoundingClientRect();
     press = { task, x: event.clientX, y: event.clientY, box };
   }
@@ -73,6 +72,11 @@
     return null;
   }
 
+  function release() {
+    if (press && !dragged) data.openTask = press.task;
+    drop();
+  }
+
   function drop() {
     if (dragged && target) {
       const { status, before } = target;
@@ -93,24 +97,14 @@
 
 <svelte:window
   onpointermove={pointerMove}
-  onpointerup={drop}
+  onpointerup={release}
   onpointercancel={stopDragging}
   onkeydown={(e) => e.key === "Escape" && stopDragging()}
 />
 
 <form class="composer" onsubmit={add}>
   <input class="field title" bind:value={title} placeholder="New task" aria-label="New task" />
-  <!-- WebKit shows today's date in an empty date input, as if it were set. -->
-  <div class={["date", { empty: !date && !partialDate }]}>
-    <input
-      class="field"
-      type="date"
-      bind:value={date}
-      aria-label="Due date"
-      onblur={(e) => (partialDate = e.currentTarget.validity.badInput)}
-    />
-    <span class="muted" aria-hidden="true">Due date</span>
-  </div>
+  <DateField bind:value={date} />
   <button class="button">Add</button>
 </form>
 <div class={["board", { dragging: dragged }]} bind:this={board}>
@@ -155,7 +149,13 @@
           onpointerdown={(e) => pointerDown(e, task)}
           onmousedown={(e) => e.preventDefault() /* or the drag would select text */}
         >
-          <p class={{ muted: status === "done" }}>{task.title}</p>
+          <!-- The mouse is handled above, to tell a click from a drag. -->
+          <button
+            class={["name", { muted: status === "done" }]}
+            onclick={(e) => e.detail === 0 && (data.openTask = task)}
+          >
+            {task.title}
+          </button>
           <footer>
             <DueTag {task} />
             <div class="actions">
@@ -186,29 +186,6 @@
 <style>
   .title {
     flex: 1;
-  }
-
-  .date {
-    position: relative;
-  }
-
-  .date .field {
-    width: 136px;
-  }
-
-  .date span {
-    display: none;
-    position: absolute;
-    inset: 5px auto auto 15px;
-    pointer-events: none;
-  }
-
-  .empty:not(:focus-within) span {
-    display: block;
-  }
-
-  .empty:not(:focus-within) ::-webkit-datetime-edit {
-    opacity: 0;
   }
 
   .board {
@@ -316,8 +293,15 @@
     background: var(--accent);
   }
 
-  p {
+  p,
+  .name {
     overflow-wrap: anywhere;
+  }
+
+  .name {
+    width: 100%;
+    cursor: inherit;
+    text-align: left;
   }
 
   footer {

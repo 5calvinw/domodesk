@@ -63,10 +63,10 @@
 
 <div class="composer">
   <h2>{month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</h2>
-  <button class="arrow" aria-label="Previous month" onclick={() => move(-1)}>
+  <button class="icon-button" aria-label="Previous month" onclick={() => move(-1)}>
     <Icon name="left" />
   </button>
-  <button class="arrow" aria-label="Next month" onclick={() => move(1)}><Icon name="right" /></button>
+  <button class="icon-button" aria-label="Next month" onclick={() => move(1)}><Icon name="right" /></button>
   <button class="button" onclick={() => (month = new Date())}>Today</button>
   {#if calendar.google?.connected}
     <button class="button new" onclick={openToday}>New event</button>
@@ -144,20 +144,6 @@
     margin: 0;
     font-size: 14px;
     font-weight: 500;
-  }
-
-  .arrow {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    color: var(--muted);
-  }
-
-  .arrow:hover {
-    background: var(--raised);
-    color: var(--text);
   }
 
   .new {

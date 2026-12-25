@@ -4,6 +4,8 @@ import { listNotes, listTasks, saveTask, type Note, type Status, type Task } fro
 export const data = $state({
   notes: [] as Note[],
   tasks: [] as Task[],
+  /** The task whose window is open. */
+  openTask: null as Task | null,
   today: dateKey(new Date()),
   status: "connecting" as "connecting" | "connected" | "unsynced",
   error: "",
@@ -31,7 +33,10 @@ export async function moveTask(task: Task, status: Status, position: number) {
   data.tasks = before
     .map((t) => (t.id === task.id ? { ...t, status, position } : t))
     .sort((a, b) => a.position - b.position);
-  if (!(await sync(() => saveTask({ ...task, status, position })))) data.tasks = before;
+  // Without its details, which may have changed on another computer.
+  const { id, title, due_date } = task;
+  const moved = { id, title, due_date, status, position };
+  if (!(await sync(() => saveTask(moved)))) data.tasks = before;
 }
 
 /** A position after every task in the column. */

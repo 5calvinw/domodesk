@@ -4,6 +4,7 @@ use reqwest::{Method, Url};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::{
     client::{self, Client},
@@ -103,9 +104,25 @@ pub fn close_capture(app: AppHandle) {
     }
 }
 
+/// Opens a web page in the browser. Only web pages: anything else could start
+/// a program or open a file.
+#[tauri::command]
+pub fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    app.opener()
+        .open_url(web_url(&url)?, None::<&str>)
+        .map_err(|e| format!("Can't open the browser: {e}"))
+}
+
+fn web_url(input: &str) -> Result<Url, String> {
+    Url::parse(input)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .ok_or_else(|| "That link doesn't work".into())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::clean_url;
+    use super::{clean_url, web_url};
 
     #[test]
     fn server_address_is_checked_and_tidied() {
@@ -115,5 +132,18 @@ mod tests {
         );
         assert!(clean_url("10.0.0.1:8787").is_err());
         assert!(clean_url("https://example.com").is_err());
+    }
+
+    #[test]
+    fn only_web_pages_are_opened() {
+        assert!(web_url("https://example.com/a?b=c").is_ok());
+        for bad in [
+            "file:///etc/passwd",
+            "ms-settings:",
+            "example.com",
+            "C:\\\\x.exe",
+        ] {
+            assert!(web_url(bad).is_err(), "{bad}");
+        }
     }
 }

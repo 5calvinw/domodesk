@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { openEvent, saveEvent, type CalendarEvent, type Task } from "./api";
+  import { openLink, saveEvent, type CalendarEvent, type Task } from "./api";
   import { addDays, calendar, clock } from "./events.svelte";
-  import { dateKey, dueState, dueTones } from "./data.svelte";
+  import { data, dateKey, dueState, dueTones } from "./data.svelte";
   import Icon from "./Icon.svelte";
 
   type Props = {
@@ -57,7 +57,7 @@
     saving = false;
   }
 
-  const open = (link: string) => openEvent(link).catch((e) => (error = String(e)));
+  const open = (link: string) => openLink(link).catch((e) => (error = String(e)));
 
   onMount(() => dialog.showModal());
 </script>
@@ -67,17 +67,23 @@
     <h2 id="day">
       {day.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
     </h2>
-    <button class="close" aria-label="Close" onclick={() => dialog.close()}>
+    <button class="icon-button" aria-label="Close" onclick={() => dialog.close()}>
       <Icon name="close" />
     </button>
   </header>
 
   <ul>
     {#each deadlines as task (task.id)}
-      <li class="deadline" style:--tone="var({dueTones[dueState(task)!]})">
-        <Icon name="flag" />
-        <p>{task.title}</p>
-        <span class="tag">{dueState(task) === "overdue" ? "Overdue" : "Deadline"}</span>
+      <li>
+        <button
+          class="deadline"
+          style:--tone="var({dueTones[dueState(task)!]})"
+          onclick={() => (data.openTask = task)}
+        >
+          <Icon name="flag" />
+          <p>{task.title}</p>
+          <span class="tag">{dueState(task) === "overdue" ? "Overdue" : "Deadline"}</span>
+        </button>
       </li>
     {/each}
     {#each events as event}
@@ -131,20 +137,6 @@
 </dialog>
 
 <style>
-  dialog {
-    width: min(440px, calc(100vw - 32px));
-    max-height: calc(100vh - 32px);
-    padding: 16px;
-    border: 1px solid var(--edge);
-    border-radius: 12px;
-    background: var(--sidebar);
-    color: var(--text);
-  }
-
-  dialog::backdrop {
-    background: #0009;
-  }
-
   header {
     display: flex;
     align-items: center;
@@ -155,20 +147,6 @@
     margin: 0;
     font-size: 16px;
     font-weight: 500;
-  }
-
-  .close {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-    color: var(--muted);
-  }
-
-  .close:hover {
-    background: var(--raised);
-    color: var(--text);
   }
 
   ul {
@@ -241,10 +219,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-
-  [type="checkbox"] {
-    accent-color: var(--accent);
   }
 
   form .button {

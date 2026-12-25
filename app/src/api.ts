@@ -19,7 +19,25 @@ export interface Task {
   position: number;
   created_at: number;
   updated_at: number;
+  description: string;
+  checklist: ChecklistItem[];
+  links: Link[];
 }
+
+export interface ChecklistItem {
+  text: string;
+  done: boolean;
+}
+
+export interface Link {
+  /** Shown instead of the address, unless it's empty. */
+  name: string;
+  url: string;
+}
+
+/** The server keeps any details that are left out. */
+export type TaskInput = Pick<Task, "id" | "title" | "due_date" | "status" | "position"> &
+  Partial<Pick<Task, "description" | "checklist" | "links">>;
 
 export interface Settings {
   server_url: string;
@@ -40,7 +58,7 @@ export const saveNote = (id: string, body: string) =>
 export const deleteNote = (id: string) => request<null>("DELETE", `/v1/notes/${id}`);
 
 export const listTasks = () => request<Task[]>("GET", "/v1/tasks");
-export const saveTask = (task: Pick<Task, "id" | "title" | "due_date" | "status" | "position">) =>
+export const saveTask = (task: TaskInput) =>
   request<Task>("PUT", `/v1/tasks/${task.id}`, task);
 export const deleteTask = (id: string) => request<null>("DELETE", `/v1/tasks/${id}`);
 
@@ -76,7 +94,8 @@ export const saveEvent = (id: string, event: EventInput) =>
 /** Opens the browser, and comes back once signed in. */
 export const connectGoogle = () => invoke<void>("connect_google");
 export const disconnectGoogle = () => request<null>("DELETE", "/v1/calendar");
-export const openEvent = (url: string) => invoke<void>("open_event", { url });
+/** Opens a web page in the browser. */
+export const openLink = (url: string) => invoke<void>("open_link", { url });
 
 export const getSettings = () => invoke<Settings>("get_settings");
 /** A blank token keeps the saved one. */

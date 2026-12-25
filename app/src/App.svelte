@@ -11,6 +11,7 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Notes from "./Notes.svelte";
   import Settings from "./Settings.svelte";
+  import TaskDialog from "./TaskDialog.svelte";
   import UpdateButton from "./UpdateButton.svelte";
 
   type View = "notes" | "tasks" | "calendar" | "overdue" | "today" | "upcoming" | "settings";
@@ -100,6 +101,10 @@
     {:else}<DueList due={view} />{/if}
   {/if}
 </main>
+
+{#if data.openTask}
+  {#key data.openTask.id}<TaskDialog task={data.openTask} />{/key}
+{/if}
 
 <style>
   :global(#app) {

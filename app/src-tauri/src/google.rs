@@ -6,14 +6,13 @@ use std::{sync::Mutex, time::Duration};
 use reqwest::{Method, Url};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_opener::OpenerExt;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
     time::timeout,
 };
 
-use crate::{client::Client, store::Store, windows};
+use crate::{client::Client, commands::open_link, store::Store, windows};
 
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 
@@ -29,7 +28,7 @@ pub async fn connect_google(app: AppHandle) -> Result<(), String> {
     let (Some(url), Some(state)) = (started["url"].as_str(), started["state"].as_str()) else {
         return Err("The server sent an unexpected answer".into());
     };
-    open(&app, url, &["accounts.google.com"])?;
+    open_link(app.clone(), url.into())?;
 
     let (mut browser, code) = timeout(PATIENCE, wait_for_code(&listener, state))
         .await
@@ -46,22 +45,6 @@ pub async fn connect_google(app: AppHandle) -> Result<(), String> {
     let _ = browser.shutdown().await;
     windows::open_main(&app);
     result.map(|_| ())
-}
-
-/// Opens an event in the browser, to edit or delete it there.
-#[tauri::command]
-pub fn open_event(app: AppHandle, url: String) -> Result<(), String> {
-    open(&app, &url, &["www.google.com", "calendar.google.com"])
-}
-
-fn open(app: &AppHandle, url: &str, hosts: &[&str]) -> Result<(), String> {
-    let url = Url::parse(url).map_err(|_| "That link doesn't work")?;
-    if url.scheme() != "https" || !url.host_str().is_some_and(|h| hosts.contains(&h)) {
-        return Err("That isn't a Google link".into());
-    }
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| format!("Can't open the browser: {e}"))
 }
 
 async fn send(app: &AppHandle, method: Method, body: Value) -> Result<Value, String> {

@@ -20,10 +20,12 @@
 <ul>
   {#each tasks as task (task.id)}
     <li class="row">
-      <label>
-        <input type="checkbox" onchange={() => moveTask(task, "done", endOf("done"))} />
-        <span>{task.title}</span>
-      </label>
+      <input
+        type="checkbox"
+        aria-label="Finish {task.title}"
+        onchange={() => moveTask(task, "done", endOf("done"))}
+      />
+      <button class="name" onclick={() => (data.openTask = task)}>{task.title}</button>
       <DueTag {task} />
       <button class="remove" aria-label="Delete task" onclick={() => sync(() => deleteTask(task.id))}>
         <Icon name="trash" />
@@ -33,43 +35,11 @@
 </ul>
 
 <style>
-  label {
+  .name {
     flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 14px;
     min-width: 0;
     padding: 10px 0;
-  }
-
-  label span {
-    min-width: 0;
     overflow-wrap: anywhere;
-  }
-
-  [type="checkbox"] {
-    appearance: none;
-    flex: none;
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    border: 1px solid #5a5a5a;
-    border-radius: 3px;
-  }
-
-  [type="checkbox"]:checked {
-    border-color: var(--accent);
-    background: var(--accent);
-  }
-
-  [type="checkbox"]:checked::after {
-    content: "";
-    display: block;
-    width: 4px;
-    height: 7px;
-    margin: 1px auto;
-    border: solid var(--on-accent);
-    border-width: 0 1.5px 1.5px 0;
-    transform: rotate(45deg);
+    text-align: left;
   }
 </style>

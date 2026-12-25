@@ -166,3 +166,59 @@ textarea {
   background: var(--raised);
   color: var(--red);
 }
+
+[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border: 1px solid #5a5a5a;
+  border-radius: 3px;
+}
+
+[type="checkbox"]:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+[type="checkbox"]:checked::after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 7px;
+  margin: 1px auto;
+  border: solid var(--on-accent);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* The task and day windows. */
+dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--sidebar);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: #0009;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+
+.icon-button:hover {
+  background: var(--raised);
+  color: var(--text);
+}
