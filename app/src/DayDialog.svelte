@@ -137,6 +137,10 @@
 </dialog>
 
 <style>
+  dialog {
+    width: min(490px, calc(100vw - 32px));
+  }
+
   header {
     display: flex;
     align-items: center;

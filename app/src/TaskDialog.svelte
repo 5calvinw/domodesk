@@ -218,8 +218,15 @@
   .title {
     flex: 1;
     min-width: 0;
+    padding: 2px 0;
+    border-bottom: 1px solid transparent;
     font-size: 17px;
     font-weight: 500;
+  }
+
+  .title:focus {
+    border-color: var(--edge);
+    outline: none;
   }
 
   section {

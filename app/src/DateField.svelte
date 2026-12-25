@@ -22,7 +22,7 @@
   }
 
   .field {
-    width: 136px;
+    width: 148px;
   }
 
   span {

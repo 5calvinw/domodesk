@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays, byTime, calendar, clock, isOn, loadCalendar, monthDays } from "./events.svelte";
+  import { addDays, byTime, calendar, isOn, loadCalendar, monthDays, shortClock } from "./events.svelte";
   import { data, dateKey, dueState, dueTones } from "./data.svelte";
   import DayDialog from "./DayDialog.svelte";
   import GoogleConnect from "./GoogleConnect.svelte";
@@ -107,7 +107,7 @@
         <i style:background={event.color || "var(--muted)"}></i>
         <span>
           {#if !event.all_day && dateKey(new Date(event.start)) === key}
-            <small>{clock(event.start)}</small>
+            <small>{shortClock(event.start)}</small>
           {/if}
           {event.title}
         </span>

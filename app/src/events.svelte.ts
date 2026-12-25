@@ -59,5 +59,8 @@ export function isOn(event: CalendarEvent, day: string) {
 export const byTime = (a: CalendarEvent, b: CalendarEvent) =>
   +b.all_day - +a.all_day || +new Date(a.start) - +new Date(b.start);
 
+/** Leaves out ":00" where AM or PM still makes it a time. */
+export const shortClock = (time: string) => clock(time).replace(/:00(?=\s*[ap]m)/i, "");
+
 export const clock = (time: string) =>
   new Date(time).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
