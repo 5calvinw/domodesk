@@ -129,11 +129,19 @@
   </header>
 
   <div class="columns">
-    <div>
+    <section class="main">
+      <h2>Description</h2>
+      <textarea
+        class="description"
+        bind:value={draft.description}
+        aria-label="Description"
+        placeholder="Add more detail"
+      ></textarea>
+    </section>
+    <div class="side">
       <section>
-        <h2>Description</h2>
-        <textarea bind:value={draft.description} rows="6" aria-label="Description" placeholder="Add more detail"
-        ></textarea>
+        <h2>Due date</h2>
+        <DateField bind:value={draft.due} />
       </section>
 
       <section>
@@ -145,7 +153,14 @@
           {#each draft.checklist as item, i}
             <li>
               <input type="checkbox" bind:checked={item.done} aria-label="Done: {item.text}" />
-              <input class={["text", { muted: item.done }]} bind:value={item.text} aria-label="Item" />
+              <!-- Wraps long items. Enter would otherwise add a line. -->
+              <textarea
+                class={["text", { muted: item.done }]}
+                rows="1"
+                bind:value={item.text}
+                onkeydown={(e) => e.key === "Enter" && e.preventDefault()}
+                aria-label="Item"
+              ></textarea>
               <button
                 class="icon-button"
                 aria-label="Remove {item.text}"
@@ -160,12 +175,6 @@
           <input class="field" bind:value={newItem} placeholder="New item" aria-label="New item" />
           <button class="button">Add</button>
         </form>
-      </section>
-    </div>
-    <div class="side">
-      <section>
-        <h2>Due date</h2>
-        <DateField bind:value={draft.due} />
       </section>
 
       <section>
@@ -187,17 +196,17 @@
           {/each}
         </ul>
         <form class="new-link" onsubmit={(e) => onsubmit(e, addLink)}>
-            <input class="field" bind:value={newUrl} placeholder="Paste a link" aria-label="New link" />
-            {#if newUrl.trim()}
-              <input
-                class="field"
-                bind:value={newName}
-                placeholder="Name (optional)"
-                aria-label="Link name"
-              />
-              <button class="button">Add link</button>
-            {/if}
-          </form>
+          <input class="field" bind:value={newUrl} placeholder="Paste a link" aria-label="New link" />
+          {#if newUrl.trim()}
+            <input
+              class="field"
+              bind:value={newName}
+              placeholder="Name (optional)"
+              aria-label="Link name"
+            />
+            <button class="button">Add link</button>
+          {/if}
+        </form>
       </section>
     </div>
   </div>
@@ -213,7 +222,7 @@
 
 <style>
   dialog {
-    width: min(780px, calc(100vw - 32px));
+    width: min(820px, calc(100vw - 32px));
     padding: 24px;
   }
 
@@ -224,18 +233,20 @@
 
   .columns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 258px;
+    grid-template-columns: minmax(0, 1fr) 330px;
     gap: 28px;
   }
 
-  .columns > div {
+  /* The description fills the height of the column. */
+  .main {
+    grid-template-rows: auto 1fr;
+  }
+
+  .side {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     gap: 24px;
-  }
-
-  .side {
     padding-left: 28px;
     border-left: 1px solid var(--line);
   }
@@ -292,10 +303,9 @@
     font-weight: 400;
   }
 
-  textarea {
+  .description {
     width: 100%;
-    min-height: 130px;
-    max-height: 260px;
+    min-height: 220px;
     padding: 8px 12px;
     border: 1px solid var(--edge);
     border-radius: 8px;
@@ -305,6 +315,11 @@
 
   li {
     min-height: 30px;
+  }
+
+  .text {
+    field-sizing: content;
+    overflow-wrap: anywhere;
   }
 
   .text,
