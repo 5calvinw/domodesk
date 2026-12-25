@@ -128,64 +128,79 @@
     <button class="icon-button" aria-label="Close" onclick={close}><Icon name="close" /></button>
   </header>
 
-  <DateField bind:value={draft.due} />
+  <div class="columns">
+    <div>
+      <section>
+        <h2>Description</h2>
+        <textarea bind:value={draft.description} rows="6" aria-label="Description" placeholder="Add more detail"
+        ></textarea>
+      </section>
 
-  <section>
-    <h2>Description</h2>
-    <textarea bind:value={draft.description} rows="4" aria-label="Description" placeholder="Add more detail"
-    ></textarea>
-  </section>
+      <section>
+        <h2>
+          Checklist
+          {#if draft.checklist.length}<span>{done}/{draft.checklist.length}</span>{/if}
+        </h2>
+        <ul>
+          {#each draft.checklist as item, i}
+            <li>
+              <input type="checkbox" bind:checked={item.done} aria-label="Done: {item.text}" />
+              <input class={["text", { muted: item.done }]} bind:value={item.text} aria-label="Item" />
+              <button
+                class="icon-button"
+                aria-label="Remove {item.text}"
+                onclick={() => draft.checklist.splice(i, 1)}
+              >
+                <Icon name="close" />
+              </button>
+            </li>
+          {/each}
+        </ul>
+        <form onsubmit={(e) => onsubmit(e, addItem)}>
+          <input class="field" bind:value={newItem} placeholder="New item" aria-label="New item" />
+          <button class="button">Add</button>
+        </form>
+      </section>
+    </div>
+    <div class="side">
+      <section>
+        <h2>Due date</h2>
+        <DateField bind:value={draft.due} />
+      </section>
 
-  <section>
-    <h2>
-      Checklist
-      {#if draft.checklist.length}<span>{done}/{draft.checklist.length}</span>{/if}
-    </h2>
-    <ul>
-      {#each draft.checklist as item, i}
-        <li>
-          <input type="checkbox" bind:checked={item.done} aria-label="Done: {item.text}" />
-          <input class={["text", { muted: item.done }]} bind:value={item.text} aria-label="Item" />
-          <button
-            class="icon-button"
-            aria-label="Remove {item.text}"
-            onclick={() => draft.checklist.splice(i, 1)}
-          >
-            <Icon name="close" />
-          </button>
-        </li>
-      {/each}
-    </ul>
-    <form onsubmit={(e) => onsubmit(e, addItem)}>
-      <input class="field" bind:value={newItem} placeholder="New item" aria-label="New item" />
-      <button class="button">Add</button>
-    </form>
-  </section>
-
-  <section>
-    <h2>Links</h2>
-    <ul>
-      {#each draft.links as link, i}
-        <li>
-          <button class="link" title={link.url} onclick={() => open(link)}>
-            <Icon name="link" /><span>{label(link)}</span>
-          </button>
-          <button
-            class="icon-button"
-            aria-label="Remove {label(link)}"
-            onclick={() => draft.links.splice(i, 1)}
-          >
-            <Icon name="close" />
-          </button>
-        </li>
-      {/each}
-    </ul>
-    <form onsubmit={(e) => onsubmit(e, addLink)}>
-      <input class="field" bind:value={newUrl} placeholder="Paste a link" aria-label="New link" />
-      <input class="field" bind:value={newName} placeholder="Name (optional)" aria-label="Link name" />
-      <button class="button">Add</button>
-    </form>
-  </section>
+      <section>
+        <h2>Links</h2>
+        <ul>
+          {#each draft.links as link, i}
+            <li>
+              <button class="link" title={link.url} onclick={() => open(link)}>
+                <Icon name="link" /><span>{label(link)}</span>
+              </button>
+              <button
+                class="icon-button"
+                aria-label="Remove {label(link)}"
+                onclick={() => draft.links.splice(i, 1)}
+              >
+                <Icon name="close" />
+              </button>
+            </li>
+          {/each}
+        </ul>
+        <form class="new-link" onsubmit={(e) => onsubmit(e, addLink)}>
+            <input class="field" bind:value={newUrl} placeholder="Paste a link" aria-label="New link" />
+            {#if newUrl.trim()}
+              <input
+                class="field"
+                bind:value={newName}
+                placeholder="Name (optional)"
+                aria-label="Link name"
+              />
+              <button class="button">Add link</button>
+            {/if}
+          </form>
+      </section>
+    </div>
+  </div>
 
   <footer>
     {#if error}<p class="error" role="alert">{error}</p>
@@ -198,12 +213,43 @@
 
 <style>
   dialog {
-    width: min(520px, calc(100vw - 32px));
+    width: min(780px, calc(100vw - 32px));
+    padding: 24px;
   }
 
   dialog[open] {
     display: grid;
-    gap: 16px;
+    gap: 20px;
+  }
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 258px;
+    gap: 28px;
+  }
+
+  .columns > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 24px;
+  }
+
+  .side {
+    padding-left: 28px;
+    border-left: 1px solid var(--line);
+  }
+
+  @media (max-width: 700px) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+    }
+
+    .side {
+      padding: 0;
+      border: 0;
+    }
   }
 
   header,
@@ -232,7 +278,7 @@
   section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
+    gap: 10px;
   }
 
   h2 {
@@ -248,7 +294,7 @@
 
   textarea {
     width: 100%;
-    min-height: 90px;
+    min-height: 130px;
     max-height: 260px;
     padding: 8px 12px;
     border: 1px solid var(--edge);
@@ -287,6 +333,10 @@
 
   form .field {
     flex: 1;
+  }
+
+  .new-link {
+    display: grid;
   }
 
   footer p {
