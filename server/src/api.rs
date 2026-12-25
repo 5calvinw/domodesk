@@ -91,6 +91,10 @@ async fn put_task(
             ));
         }
     }
+    let is_web = |url: &str| url.starts_with("https://") || url.starts_with("http://");
+    if !input.links.iter().flatten().all(|l| is_web(&l.url)) {
+        return Err(Error::Invalid("Links must start with http:// or https://"));
+    }
     Ok(Json(db.put_task(id, &input)?))
 }
 
@@ -329,6 +333,8 @@ mod tests {
             ("due_date", json!("")),
             ("title", json!(" ")),
             ("status", json!("later")),
+            ("links", json!([{ "name": "", "url": "file:///etc" }])),
+            ("checklist", json!([{ "text": "no done" }])),
         ] {
             let mut body = good.clone();
             body[field] = value;
@@ -362,6 +368,31 @@ mod tests {
             .collect();
         assert_eq!(order, ["1", "3", "2"]);
         assert_eq!(list[1]["status"], "doing");
+    }
+
+    #[tokio::test]
+    async fn task_details_survive_changes_that_leave_them_out() {
+        let app = app();
+        let path = format!("/v1/tasks/{ID}");
+        let basic = json!({ "title": "x", "status": "todo", "position": 1.0 });
+        let (_, new) = call(&app, "PUT", &path, basic.clone()).await;
+        assert_eq!(new["description"], "");
+        assert_eq!(new["links"], json!([]));
+
+        let mut full = basic.clone();
+        full["description"] = json!("why");
+        full["checklist"] = json!([{ "text": "a", "done": true }]);
+        full["links"] = json!([{ "name": "Docs", "url": "https://x.com" }]);
+        call(&app, "PUT", &path, full.clone()).await;
+        call(&app, "PUT", &path, basic).await;
+        let (_, list) = call(&app, "GET", "/v1/tasks", Value::Null).await;
+        for field in ["description", "checklist", "links"] {
+            assert_eq!(list[0][field], full[field]);
+        }
+
+        full["checklist"] = json!([]);
+        let (_, cleared) = call(&app, "PUT", &path, full).await;
+        assert_eq!(cleared["checklist"], json!([]));
     }
 
     #[test]

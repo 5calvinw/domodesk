@@ -7,6 +7,7 @@ use std::{
 
 use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use uuid::Uuid;
 
 const BACKUPS_KEPT: usize = 14;
@@ -38,7 +39,16 @@ ALTER TABLE tasks ADD COLUMN position REAL NOT NULL DEFAULT 0;
 UPDATE tasks SET status = iif(done, 'done', 'todo'), position = rowid;
 ALTER TABLE tasks DROP COLUMN done;
 ",
+    // The task window. The lists are JSON, as they're only ever used whole.
+    "
+ALTER TABLE tasks ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE tasks ADD COLUMN links TEXT NOT NULL DEFAULT '[]';
+",
 ];
+
+const TASK_COLUMNS: &str = "id, title, due_date, status, position, created_at, updated_at,
+    description, checklist, links";
 
 /// All timestamps are Unix milliseconds. `due_date` is a plain YYYY-MM-DD.
 #[derive(Serialize)]
@@ -58,6 +68,9 @@ pub struct Task {
     position: f64,
     created_at: i64,
     updated_at: i64,
+    description: String,
+    checklist: Value,
+    links: Value,
 }
 
 #[derive(Deserialize)]
@@ -75,6 +88,24 @@ pub struct TaskInput {
     /// Order within the column, lowest first. Fractions let a task move
     /// between two others without renumbering them.
     pub position: f64,
+    /// These stay as they are when left out, so moving a task (or an older app)
+    /// can't undo what was written somewhere else.
+    pub description: Option<String>,
+    pub checklist: Option<Vec<ChecklistItem>>,
+    pub links: Option<Vec<Link>>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ChecklistItem {
+    text: String,
+    done: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Link {
+    /// Shown instead of the address, unless it's empty.
+    name: String,
+    pub url: String,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -142,10 +173,10 @@ impl Db {
 
     pub fn tasks(&self) -> rusqlite::Result<Vec<Task>> {
         self.conn()
-            .prepare(
-                "SELECT id, title, due_date, status, position, created_at, updated_at FROM tasks
+            .prepare(&format!(
+                "SELECT {TASK_COLUMNS} FROM tasks
                  WHERE deleted_at IS NULL ORDER BY position, created_at",
-            )?
+            ))?
             .query_map([], task)?
             .collect()
     }
@@ -171,20 +202,28 @@ impl Db {
 
     pub fn put_task(&self, id: Uuid, input: &TaskInput) -> rusqlite::Result<Task> {
         self.conn().query_row(
-            "INSERT INTO tasks (id, title, due_date, status, position, created_at, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
+            &format!(
+                "INSERT INTO tasks ({TASK_COLUMNS})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6,
+                 coalesce(?7, ''), coalesce(?8, '[]'), coalesce(?9, '[]'))
              ON CONFLICT (id) DO UPDATE SET title = excluded.title, due_date = excluded.due_date,
                  status = excluded.status, position = excluded.position,
-                 updated_at = excluded.updated_at
+                 updated_at = excluded.updated_at,
+                 description = coalesce(?7, description),
+                 checklist = coalesce(?8, checklist), links = coalesce(?9, links)
              WHERE deleted_at IS NULL
-             RETURNING id, title, due_date, status, position, created_at, updated_at",
+             RETURNING {TASK_COLUMNS}"
+            ),
             params![
                 id.to_string(),
                 input.title,
                 input.due_date,
                 input.status.as_str(),
                 input.position,
-                now_ms()
+                now_ms(),
+                input.description,
+                input.checklist.as_ref().map(|c| json!(c)),
+                input.links.as_ref().map(|l| json!(l)),
             ],
             task,
         )
@@ -251,6 +290,9 @@ fn task(r: &Row) -> rusqlite::Result<Task> {
         position: r.get(4)?,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
+        description: r.get(7)?,
+        checklist: r.get(8)?,
+        links: r.get(9)?,
     })
 }
 
@@ -287,5 +329,6 @@ mod tests {
                 ("finished", "done", None)
             ]
         );
+        assert_eq!(tasks[0].checklist, json!([]));
     }
 }
