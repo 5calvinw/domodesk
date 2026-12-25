@@ -51,6 +51,20 @@ it in Google. Deadlines stay in Domodesk and aren't copied to Google.
 
 The sign-in is kept in `google-token` in your data folder and isn't in the backups.
 
+## Connect an AI agent
+
+Agents that support MCP can list, add, change and delete your tasks, notes and Google
+Calendar events. They talk to your server directly, so the app doesn't need to be
+open. The agent has to run on a computer in your Tailscale network. For Claude Code:
+
+```sh
+claude mcp add --scope user --transport http domodesk http://YOUR_SERVER:8787/mcp \
+  --header "Authorization: Bearer YOUR_TOKEN"
+```
+
+Other agents need the same address and header. It's the same token the app uses, so
+only give it to agents you trust.
+
 ## Install the app
 
 Download the installer for your computer from the
